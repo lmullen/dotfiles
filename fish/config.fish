@@ -1,7 +1,3 @@
-# The following lines were added by Docker Desktop to add commands to your PATH.
-export PATH="$PATH:/Users/lmullen/.docker/bin"
-# End of Docker Desktop section.
-
 # PATH
 fish_add_path /usr/local/texlive/2024/bin/universal-darwin
 fish_add_path /opt/homebrew/opt/postgresql@17/bin
@@ -11,6 +7,7 @@ fish_add_path $HOME/go/bin
 fish_add_path $HOME/.docker/bin
 fish_add_path $HOME/.local/bin
 fish_add_path /Applications/Obsidian.app/Contents/MacOS/
+fish_add_path $HOME/.docker/bin
 
 # Environment variables
 source $HOME/.env.fish
