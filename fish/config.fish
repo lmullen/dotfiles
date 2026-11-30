@@ -62,9 +62,27 @@ set -g fish_greeting ""
 if status is-interactive
     set -g fish_key_bindings fish_vi_key_bindings
 
-    # Put each project's mise-pinned tool versions first on PATH
+    # Turn mise on only once we enter a project that has its own mise config,
+    # never in other directories. (Homebrew's automatic activation is shadowed
+    # by conf.d/mise-activate.fish.) The search stops below $HOME, so the global
+    # ~/.config/mise/config.toml does not count as a project.
     if type -q mise
-        mise activate fish | source
+        function __mise_activate_in_project --on-variable PWD
+            set -l dir $PWD
+            while test "$dir" != / -a "$dir" != "$HOME"
+                for f in mise.toml .mise.toml mise.local.toml .mise.local.toml \
+                        .mise/config.toml mise/config.toml .config/mise.toml \
+                        .config/mise/config.toml .tool-versions
+                    if test -e "$dir/$f"
+                        functions --erase __mise_activate_in_project
+                        mise activate fish | source
+                        return
+                    end
+                end
+                set dir (path dirname $dir)
+            end
+        end
+        __mise_activate_in_project
     end
 end
 
