@@ -26,6 +26,8 @@ fish :
 	ln -s $(HOME)/github/lmullen/dotfiles/fish/config.fish $(HOME)/.config/fish/config.fish
 	ln -s $(HOME)/github/lmullen/dotfiles/fish/functions $(HOME)/.config/fish/functions
 	ln -s $(HOME)/github/lmullen/dotfiles/fish/completions $(HOME)/.config/fish/completions
+	mkdir -p $(HOME)/.config/fish/conf.d
+	ln -s $(HOME)/github/lmullen/dotfiles/fish/conf.d/mise-activate.fish $(HOME)/.config/fish/conf.d/mise-activate.fish
 
 neovim :
 	@echo "Symlinking Neovim dotfiles"
