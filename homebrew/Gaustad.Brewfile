@@ -111,6 +111,8 @@ brew "uv"
 brew "vale"
 # Internet file retriever
 brew "wget"
+# CLI tool for Cloudflare Workers
+brew "wrangler"
 # JavaScript package manager
 brew "yarn"
 # Disk space visualiser
@@ -119,16 +121,21 @@ cask "daisydisk", args: { appdir: "/Applications" }
 cask "db-browser-for-sqlite", args: { appdir: "/Applications" }
 # App to build and share containerised applications and microservices
 cask "docker-desktop", args: { appdir: "/Applications" }
-# Calendar software
-cask "fantastical", args: { appdir: "/Applications" }
 # Web browser
 cask "firefox@developer-edition", args: { appdir: "/Applications" }
+# Mathematical notation font for the IBM Plex family
 cask "font-ibm-plex-math"
+# Monospaced typeface for Latin and Cyrillic
 cask "font-ibm-plex-mono"
+# Neo-grotesque sans serif typeface for Latin, Greek and Cyrillic
 cask "font-ibm-plex-sans"
+# Condensed neo-grotesque sans serif typeface by Mike Abbink and Bold Monday
 cask "font-ibm-plex-sans-condensed"
+# Sans serif typeface for Simplified Chinese from the IBM Plex family
 cask "font-ibm-plex-sans-sc"
+# Sans serif typeface for Traditional Chinese from the IBM Plex family
 cask "font-ibm-plex-sans-tc"
+# Scotch Roman serif typeface for Latin and Cyrillic
 cask "font-ibm-plex-serif"
 # Tool to measure the computer system's performance
 cask "geekbench", args: { appdir: "/Applications" }
@@ -186,13 +193,16 @@ cask "zoom", args: { appdir: "/Applications" }
 cask "zotero", args: { appdir: "/Applications" }
 mas "1Blocker", id: 1365531024
 mas "Amphetamine", id: 937984704
+mas "Cardhop", id: 1290358394
 mas "DaisyDisk", id: 411643860
 mas "GarageBand", id: 682658836
+mas "GoodLinks", id: 1474335294
 mas "iMovie", id: 408981434
 mas "Keynote", id: 361285480
 mas "Pixelmator Pro", id: 6746662575
 mas "Soulver", id: 1508732804
 mas "TestFlight", id: 899247664
+mas "Unforgetful", id: 6785630295
 mas "Vinegar", id: 1591303229
 vscode "anthropic.claude-code"
 vscode "bmalehorn.vscode-fish"
