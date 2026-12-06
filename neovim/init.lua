@@ -6,15 +6,28 @@ require("lazy").setup({
 	{ 'projekt0n/github-nvim-theme', name = "github-theme", lazy = false },
 	{ 'tpope/vim-vinegar' },
 	{ 'numToStr/Comment.nvim' },
-	{ "nvim-treesitter/nvim-treesitter", highlight = { enable = true }, indent = { enable = true },
-	},
-
+	{ "nvim-treesitter/nvim-treesitter", lazy = false, build = ":TSUpdate" },
+}, {
 	-- automatically check for plugin updates
-	checker = { enabled = true }
+	checker = { enabled = true },
+})
+
+-- Syntax highlighting from Treesitter, for any filetype with a parser
+-- installed (:TSInstall <language>)
+vim.api.nvim_create_autocmd('FileType', {
+	callback = function(args) pcall(vim.treesitter.start, args.buf) end,
 })
 
 -- Display settings
-vim.cmd('colorscheme github_light_default')
+-- Colors: follow the terminal's light or dark theme. Neovim asks the terminal
+-- for its background color and sets 'background'; pick the matching scheme
+-- then, and again whenever the terminal switches.
+local function apply_theme()
+	local dark = vim.o.background == 'dark'
+	vim.cmd.colorscheme(dark and 'github_dark_default' or 'github_light_default')
+end
+vim.api.nvim_create_autocmd('OptionSet', { pattern = 'background', callback = apply_theme })
+apply_theme()
 vim.opt.number = true
 vim.opt.display:append('lastline') -- show partial last lines
 vim.opt.scrolloff = 0
