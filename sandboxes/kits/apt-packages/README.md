@@ -45,7 +45,7 @@ during the install phase; a package that does not exist fails sandbox creation.
 Inside the sandbox the list is in `$APT_PACKAGES`.
 
 Kits apply when a sandbox is created, so an existing sandbox must be recreated
-(`sbx rm <name>`, then `make sandboxes` from the dotfiles root) to pick up a
+(`sbx rm <name>`, then `just sandboxes` from the dotfiles root) to pick up a
 change. Needs Docker Sandboxes v0.51.0 or later.
 
 ## Verify inside a sandbox
