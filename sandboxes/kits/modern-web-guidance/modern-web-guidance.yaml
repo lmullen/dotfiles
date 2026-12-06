@@ -1,0 +1,105 @@
+# syntax=docker/sandbox-kit:3
+# Docker Sandboxes kit (schema v3 mixin) that installs the Modern Web Guidance
+# skill for Claude Code, for the sandboxes that do web development.
+# https://github.com/GoogleChrome/modern-web-guidance
+#
+# The skill ships as a plugin in Google Chrome's marketplace. Its own
+# instructions are interactive:
+#
+#   /plugin marketplace add GoogleChrome/modern-web-guidance
+#   /plugin install modern-web-guidance@googlechrome
+#   /plugin   # select the googlechrome marketplace, enable auto-update
+#
+# The plugin also bundles a chrome-extensions skill, which these sandboxes do
+# not want. So the marketplace is added as a sparse checkout of only
+# .claude-plugin and skills/modern-web-guidance: the plugin installs with the
+# one skill, and the sparse paths are kept when the marketplace updates.
+#
+# Auto-update, which /plugin turns on, has no CLI flag. The hook sets
+# `autoUpdate: true` on the marketplace in both places Claude Code keeps it:
+# the user settings' extraKnownMarketplaces entry and
+# ~/.claude/plugins/known_marketplaces.json.
+#
+# The skill works by running `npx modern-web-guidance@latest` (Node 22 or
+# later). This kit does not install Node: the sandboxes get it from the
+# mise-shims kit, which installs node@24 globally.
+#
+# Declaration-only: there is no dockerfile, so nothing is built.
+#
+# See README.md in this directory.
+schemaVersion: "3"
+kind: mixin
+# The kit's own version, not the version of the plugin it installs.
+version: "1.0.0"
+displayName: Modern Web Guidance skill
+description: >-
+  Installs the modern-web-guidance skill for Claude Code from the
+  GoogleChrome/modern-web-guidance plugin marketplace, without the plugin's
+  chrome-extensions skill, with marketplace auto-update on. The skill's CLI
+  needs npx (Node 22+), which this kit does not install.
+sourceUrl: https://github.com/lmullen/dotfiles
+
+# Claude Code installs the plugin; jq sets autoUpdate. The claude workload
+# provides both, and requiring it orders these hooks after Claude is
+# installed.
+requires: ["claude", "deb/jq"]
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      # The GitHub hosts of the marketplace clone; the plugin's source is that
+      # same repository ("source": "./").
+      install:
+        allow:
+          - github.com
+          - api.github.com
+          - codeload.github.com
+          - raw.githubusercontent.com
+      # Auto-update fetches the marketplace again when Claude starts, and the
+      # skill's `npx modern-web-guidance@latest` fetches from npm.
+      runtime:
+        allow:
+          - github.com
+          - api.github.com
+          - codeload.github.com
+          - raw.githubusercontent.com
+          - registry.npmjs.org
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        # Best-effort: a failed install must not fail the sandbox. The agent
+        # can rerun the same commands (see the agent context).
+        - command: |
+            set -u
+            export HOME=/home/agent
+            claude=$HOME/.local/bin/claude
+            command -v "$claude" >/dev/null 2>&1 || claude=claude
+            mp=googlechrome
+            plugin=modern-web-guidance@$mp
+
+            if ! "$claude" plugin marketplace add GoogleChrome/modern-web-guidance \
+                   --sparse .claude-plugin skills/modern-web-guidance ||
+               ! "$claude" plugin install "$plugin" --scope user; then
+              echo "modern-web-guidance: WARNING: plugin install failed; see the agent context for the commands to run in the sandbox" >&2
+              exit 0
+            fi
+
+            # merge FILE JQ-FILTER, as in the claude-config kit. Only files
+            # that exist: the commands above create both.
+            merge() {
+              [ -f "$1" ] || return 0
+              tmp=$(mktemp -p "$(dirname "$1")")
+              jq "$2" "$1" > "$tmp" && mv "$tmp" "$1" || rm -f "$tmp"
+            }
+            merge "$HOME/.claude/settings.json" \
+              ".extraKnownMarketplaces.$mp.autoUpdate = true"
+            merge "$HOME/.claude/plugins/known_marketplaces.json" \
+              "if has(\"$mp\") then .$mp.autoUpdate = true else . end"
+          user: "1000"
+          env: [HTTP_PROXY, HTTPS_PROXY, http_proxy, https_proxy, NO_PROXY, no_proxy]
+          description: Install the modern-web-guidance plugin (sparse, without chrome-extensions) and turn on the marketplace's auto-update
+
+  - type: com.docker.sandbox/agent-context@1
+    config:
+      contentFile: ./modern-web-guidance-context.md

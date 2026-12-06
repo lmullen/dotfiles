@@ -10,6 +10,8 @@ additionalWorkspaces:
 kits: 
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/claude-config
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/lmullen-agent
+  # The Modern Web Guidance skill for Claude Code.
+  - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/modern-web-guidance
   # Toolchains through mise. The versions (Hugo, Node) are pinned in
   # lincolnmullen.com's own .mise.toml; mise-shims installs them at create and
   # makes them visible to Claude's Bash tool. It also installs Node globally
