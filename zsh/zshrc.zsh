@@ -149,5 +149,10 @@ compinit
 # -------------------------------------------------------------------
 if [[ $- == *i* ]] && [[ -z "$FISH_STARTED" ]]; then
     export FISH_STARTED=1
+    if [[ -n "$SSH_CONNECTION" ]]; then
+        _ip=${SSH_CONNECTION%% *}
+        _from=$(tailscale whois --json $_ip 2>/dev/null | sed -n 's/.*"ComputedName": *"\([^"]*\)".*/\1/p' | head -1)
+        echo "You're logging in to ${HOST%%.*} as $USER from ${_from:-$_ip}. Starting Fish …"
+    fi
     exec /opt/homebrew/bin/fish
 fi
