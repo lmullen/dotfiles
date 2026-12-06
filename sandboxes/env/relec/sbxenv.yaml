@@ -7,6 +7,10 @@ additionalWorkspaces:
 kits: 
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/claude-config
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/lmullen-agent
+  # Toolchains through mise. mise-shims installs Node globally at create
+  # (its globalTools default) and makes it visible to Claude's Bash tool.
+  - docker.io/sbx/mise:latest
+  - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/mise-shims
 ports:
   - sandbox: 8000
     host: 8000

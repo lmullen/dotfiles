@@ -7,7 +7,8 @@ kits:
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/lmullen-agent
   # Toolchains through mise. The versions (Go, dbmate, Hugo) are pinned in
   # legal-modernism's own mise.toml; mise-shims installs them at create and
-  # makes them visible to Claude's Bash tool.
+  # makes them visible to Claude's Bash tool. It also installs Node globally
+  # (its globalTools default), for directories that pin none.
   - docker.io/sbx/mise:latest
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/mise-shims
   # What mise cannot install well comes from apt. tzdata: Hugo's release
