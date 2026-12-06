@@ -22,7 +22,7 @@ kits:
   # Docker's official Lighthouse kit, for auditing the site served in the
   # sandbox. Same Node arrangement as playwright.
   - docker.io/sbx/lighthouse:latest
-# Passed from the host's LAW_CLAUDE at creation via `--env-arg` (see Makefile).
+# Passed from the host's LAW_CLAUDE at creation via `--env-arg` (see justfile).
 args:
   LAW_CLAUDE:
     required: true

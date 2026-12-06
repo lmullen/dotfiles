@@ -75,6 +75,8 @@ brew "imagemagick"
 brew "imessage-exporter"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
+# Handy way to save and run project-specific commands
+brew "just"
 # Framework for scientific data networking
 brew "libdap"
 # Mac App Store command-line interface
