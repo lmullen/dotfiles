@@ -7,7 +7,6 @@ fish_add_path $HOME/go/bin
 fish_add_path $HOME/.docker/bin
 fish_add_path $HOME/.local/bin
 fish_add_path /Applications/Obsidian.app/Contents/MacOS/
-fish_add_path $HOME/.docker/bin
 
 # Environment variables
 source $HOME/.env.fish
