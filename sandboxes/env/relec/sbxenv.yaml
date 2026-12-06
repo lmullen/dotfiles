@@ -7,6 +7,8 @@ additionalWorkspaces:
 kits: 
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/claude-config
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/lmullen-agent
+  # Google Chrome's modern-web-guidance Claude Code plugin.
+  - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/modern-web-guidance
   # Toolchains through mise. mise-shims installs Node globally at create
   # (its globalTools default) and makes it visible to Claude's Bash tool.
   - docker.io/sbx/mise:latest

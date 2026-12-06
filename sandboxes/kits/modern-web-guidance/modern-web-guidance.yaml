@@ -1,0 +1,90 @@
+# syntax=docker/sandbox-kit:3
+# Docker Sandboxes kit (schema v3 mixin) that installs Google Chrome's
+# modern-web-guidance Claude Code plugin, for the sandboxes that do web
+# development. https://github.com/GoogleChrome/modern-web-guidance
+#
+# The plugin's own instructions are interactive:
+#
+#   /plugin marketplace add GoogleChrome/modern-web-guidance
+#   /plugin install modern-web-guidance@googlechrome
+#   /plugin   # select the googlechrome marketplace, enable auto-update
+#
+# The install hook does the same with Claude Code's non-interactive CLI, as the
+# agent user, and turns auto-update on by setting `autoUpdate: true` on the
+# marketplace in both places Claude Code keeps it: the user settings'
+# extraKnownMarketplaces entry and ~/.claude/plugins/known_marketplaces.json.
+#
+# Declaration-only: there is no dockerfile, so nothing is built.
+#
+# See README.md in this directory.
+schemaVersion: "3"
+kind: mixin
+# The kit's own version, not the version of the plugin it installs.
+version: "1.0.0"
+displayName: Chrome modern-web-guidance plugin
+description: >-
+  Installs Google Chrome's modern-web-guidance Claude Code plugin from its
+  marketplace (GoogleChrome/modern-web-guidance) at user scope, with
+  marketplace auto-update on.
+sourceUrl: https://github.com/lmullen/dotfiles
+
+# Claude Code installs the plugin; jq sets autoUpdate. The claude workload
+# provides both, and requiring it orders this hook after Claude is installed.
+requires: ["claude", "deb/jq"]
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      # The marketplace is a git clone of the GitHub repository; the plugin's
+      # source is that same repository ("source": "./").
+      install:
+        allow:
+          - github.com
+          - api.github.com
+          - codeload.github.com
+          - raw.githubusercontent.com
+      # Auto-update fetches the marketplace again when Claude starts.
+      runtime:
+        allow:
+          - github.com
+          - api.github.com
+          - codeload.github.com
+          - raw.githubusercontent.com
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        # Best-effort: a failed install must not fail the sandbox. The agent
+        # can rerun the same commands (see the agent context).
+        - command: |
+            set -u
+            export HOME=/home/agent
+            claude=$HOME/.local/bin/claude
+            command -v "$claude" >/dev/null 2>&1 || claude=claude
+            mp=googlechrome
+            plugin=modern-web-guidance@$mp
+
+            if ! "$claude" plugin marketplace add GoogleChrome/modern-web-guidance ||
+               ! "$claude" plugin install "$plugin" --scope user; then
+              echo "modern-web-guidance: WARNING: plugin install failed; run 'claude plugin marketplace add GoogleChrome/modern-web-guidance' and 'claude plugin install $plugin' in the sandbox" >&2
+              exit 0
+            fi
+
+            # merge FILE JQ-FILTER, as in the claude-config kit. Only files
+            # that exist: the commands above create both.
+            merge() {
+              [ -f "$1" ] || return 0
+              tmp=$(mktemp -p "$(dirname "$1")")
+              jq "$2" "$1" > "$tmp" && mv "$tmp" "$1" || rm -f "$tmp"
+            }
+            merge "$HOME/.claude/settings.json" \
+              ".extraKnownMarketplaces.$mp.autoUpdate = true"
+            merge "$HOME/.claude/plugins/known_marketplaces.json" \
+              "if has(\"$mp\") then .$mp.autoUpdate = true else . end"
+          user: "1000"
+          env: [HTTP_PROXY, HTTPS_PROXY, http_proxy, https_proxy, NO_PROXY, no_proxy]
+          description: Install the modern-web-guidance plugin from the googlechrome marketplace and turn on the marketplace's auto-update
+
+  - type: com.docker.sandbox/agent-context@1
+    config:
+      contentFile: ./modern-web-guidance-context.md
