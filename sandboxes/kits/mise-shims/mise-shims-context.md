@@ -12,6 +12,9 @@ what is installed and which config asked for it.
   project needs, add it to the project's mise config (`mise use
   <tool>@<version>`) so the change is committed with the project. Do not
   install a toolchain with apt or a curl script.
+- Node is installed globally (`mise use -g`, in `~/.config/mise/config.toml`;
+  Node 24 unless the sandbox chose otherwise), so `node`, `npm` and `npx`
+  work in every directory. A project's own pin overrides it there.
 - `go install` puts binaries in `~/go/bin`, which is not on PATH.
 - Network policy allows mise's GitHub, nodejs.org and dl.google.com
   downloads, plus proxy.golang.org, sum.golang.org and registry.npmjs.org. If

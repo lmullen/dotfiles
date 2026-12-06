@@ -23,22 +23,35 @@
 # at create, so the project's tools, and their shims, exist before the agent
 # starts, and it opens the hosts those installs download from.
 #
+# It also installs global tools at create, from the `globalTools` arg
+# (default node@24): every sandbox with this kit has Node, and a project's
+# own pin still wins inside that project.
+#
 # Declaration-only: there is no dockerfile, so nothing is built.
 #
 # See README.md in this directory.
 schemaVersion: "3"
 kind: mixin
-version: "1.0.0"
+version: "1.1.0"
 displayName: mise shims for Claude
 description: >-
   Puts mise's shims and config trust on the PATH Claude's non-interactive Bash
-  tool uses, and installs the workspace's own mise config at sandbox create.
-  Needs Docker's official mise kit.
+  tool uses, and installs global tools (Node by default) and the workspace's
+  own mise config at sandbox create. Needs Docker's official mise kit.
 sourceUrl: https://github.com/lmullen/dotfiles
 
 # Docker's mise kit provides `mise@<version>`. Requiring it also orders this
 # kit's hooks after that kit's.
 requires: ["mise"]
+
+args:
+  globalTools:
+    # Tools for `mise use -g`, in ~/.config/mise/config.toml. A project's
+    # own config overrides them in that project. "" installs none.
+    default: "node@24"
+    pattern: '^[a-z0-9@._:/ -]*$'
+    description: Space-separated mise tools to install globally, e.g. "node@24 go@1.26"
+    env: MISE_GLOBAL_TOOLS
 
 capabilities:
   - type: com.docker.sandbox/network-policy@1
@@ -107,8 +120,9 @@ capabilities:
         # This kit requires mise, so this runs after that kit's hook and the
         # line lands after its activate line.
         #
-        # Then the workspace's own tools, into ~/.local/share/mise.
-        # Best-effort: on failure the agent can run `mise install` itself.
+        # Then the global tools (globalTools), and the workspace's own
+        # tools, into ~/.local/share/mise. Both best-effort: on failure the
+        # agent can run `mise use -g` or `mise install` itself.
         # Other mounted projects are not installed here; once a tool's shim
         # exists, it installs another project's pinned version the first time
         # it runs there.
@@ -117,13 +131,19 @@ capabilities:
             grep -qF '# mise-shims kit' ~/.bashrc 2>/dev/null ||
               printf '\n# mise-shims kit: shims ahead of what `mise activate` adds, so the\n# snapshot of this file Claude'"'"'s Bash tool replays picks versions per directory.\nexport PATH="$HOME/.local/share/mise/shims:$PATH"\n' >> ~/.bashrc
             export MISE_TRUSTED_CONFIG_PATHS=/
+            if [ -n "${MISE_GLOBAL_TOOLS:-}" ]; then
+              # Word splitting is intended: one tool per word.
+              # shellcheck disable=SC2086
+              mise use -g $MISE_GLOBAL_TOOLS ||
+                echo "mise-shims: WARNING: mise use -g $MISE_GLOBAL_TOOLS failed; run it in the sandbox" >&2
+            fi
             if [ -n "${WORKSPACE_DIR:-}" ] && [ -d "$WORKSPACE_DIR" ]; then
               (cd "$WORKSPACE_DIR" && mise install) ||
                 echo "mise-shims: WARNING: mise install in $WORKSPACE_DIR failed; run it in the sandbox" >&2
             fi
           user: "1000"
-          env: [WORKSPACE_DIR, HTTP_PROXY, HTTPS_PROXY, http_proxy, https_proxy, NO_PROXY, no_proxy]
-          description: Install the workspace's mise config with mise install
+          env: [WORKSPACE_DIR, MISE_GLOBAL_TOOLS, HTTP_PROXY, HTTPS_PROXY, http_proxy, https_proxy, NO_PROXY, no_proxy]
+          description: Install the global tools with mise use -g and the workspace's mise config with mise install
 
   - type: com.docker.sandbox/agent-context@1
     config:
