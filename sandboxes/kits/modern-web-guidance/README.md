@@ -28,17 +28,16 @@ Kits apply when a sandbox is created, so an existing sandbox must be recreated
 
 ## How it works
 
-Two `lifecycle@1` install hooks, both best-effort: a failure prints a warning
-and the sandbox is still created. The agent context tells Claude how to
-install the plugin by hand.
+One `lifecycle@1` install hook, best-effort: a failure prints a warning and
+the sandbox is still created. The agent context tells Claude how to install
+the plugin by hand.
 
-**Node and npm** (as root). The skill does its work by running
-`npx modern-web-guidance@latest`, which needs Node 22 or later. If the
-sandbox has no `npx`, the hook installs `nodejs-24` and `npm` from the DHI apt
-repository (DHI's `nodejs-24` has no npm of its own). Where mise provides
-Node, its shims come first on PATH and the apt copy goes unused.
+**Node.** The skill does its work by running `npx modern-web-guidance@latest`,
+which needs Node 22 or later. This kit does not install it: the sandboxes get
+Node from the [mise-shims](../mise-shims) kit, which installs `node@24`
+globally with mise.
 
-**The plugin** (as the agent user, after Claude Code is installed):
+**The plugin**, as the agent user after Claude Code is installed:
 
 1. `claude plugin marketplace add GoogleChrome/modern-web-guidance --sparse .claude-plugin skills/modern-web-guidance`
    clones the marketplace (named `googlechrome`) as a sparse checkout and
@@ -55,8 +54,8 @@ Node, its shims come first on PATH and the apt copy goes unused.
    kept. Claude Code then refreshes the marketplace and updates the plugin
    when it starts.
 
-`network-policy@1` opens apt's hosts and GitHub at install, and GitHub (for
-auto-update) and `registry.npmjs.org` (for the skill's `npx`) at runtime.
+`network-policy@1` opens GitHub at install, and GitHub (for auto-update) and
+`registry.npmjs.org` (for the skill's `npx`) at runtime.
 
 ## Verify inside a sandbox
 

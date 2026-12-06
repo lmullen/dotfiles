@@ -21,8 +21,8 @@
 # ~/.claude/plugins/known_marketplaces.json.
 #
 # The skill works by running `npx modern-web-guidance@latest` (Node 22 or
-# later), so the hook installs Node 24 and npm from apt when the sandbox has
-# no npx of its own.
+# later). This kit does not install Node: the sandboxes get it from the
+# mise-shims kit, which installs node@24 globally.
 #
 # Declaration-only: there is no dockerfile, so nothing is built.
 #
@@ -35,8 +35,8 @@ displayName: Modern Web Guidance skill
 description: >-
   Installs the modern-web-guidance skill for Claude Code from the
   GoogleChrome/modern-web-guidance plugin marketplace, without the plugin's
-  chrome-extensions skill, with marketplace auto-update on, and Node and npm
-  for the skill's npx CLI.
+  chrome-extensions skill, with marketplace auto-update on. The skill's CLI
+  needs npx (Node 22+), which this kit does not install.
 sourceUrl: https://github.com/lmullen/dotfiles
 
 # Claude Code installs the plugin; jq sets autoUpdate. The claude workload
@@ -47,12 +47,10 @@ requires: ["claude", "deb/jq"]
 capabilities:
   - type: com.docker.sandbox/network-policy@1
     config:
-      # apt (Node and npm), and the GitHub hosts of the marketplace clone; the
-      # plugin's source is that same repository ("source": "./").
+      # The GitHub hosts of the marketplace clone; the plugin's source is that
+      # same repository ("source": "./").
       install:
         allow:
-          - deb.debian.org
-          - dhi.io
           - github.com
           - api.github.com
           - codeload.github.com
@@ -70,22 +68,6 @@ capabilities:
   - type: com.docker.sandbox/lifecycle@1
     config:
       install:
-        # Node and npm, unless the base already has npx. A sandbox with mise's
-        # Node puts its shims first on PATH, so this copy is then unused.
-        # Best-effort, like the plugin install below.
-        - command: |
-            set -u
-            command -v npx >/dev/null 2>&1 && exit 0
-            if ! { apt-get update &&
-                   apt-get install -y --no-install-recommends nodejs-24 npm; }; then
-              echo "modern-web-guidance: WARNING: could not install nodejs-24 and npm; the skill needs npx (Node 22+)" >&2
-            fi
-            rm -rf /var/lib/apt/lists/*
-            exit 0
-          user: "0"
-          env: [HTTP_PROXY, HTTPS_PROXY, http_proxy, https_proxy, NO_PROXY, no_proxy]
-          description: Install Node 24 and npm with apt-get if npx is missing
-
         # Best-effort: a failed install must not fail the sandbox. The agent
         # can rerun the same commands (see the agent context).
         - command: |
