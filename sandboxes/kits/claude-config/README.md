@@ -49,25 +49,40 @@ project's settings cannot turn it on), and the theme lives in
 
 ### Status line
 
-The script is the legal-modernism repository's `.claude/statusline.sh`, made
-portable so every sandbox gets it:
+Two lines, so the status line fits a normal terminal: where the session is
+and what is answering it, then gauges that appear only when they matter.
 
 ```
-sbx: legal-modernism  ·  Opus 4.1  ·  legal-modernism/fix-linker  ·  session (resets 3h12m): 24%  ·  context: 41%
+legal-modernism · Opus 5.5 high · legal-modernism/fix-linker
+41% ctx · cold 180k · 84% ↻1h12m
 ```
+
+Line 1:
 
 - **sandbox** (yellow), from `SANDBOX_NAME`, which Docker Sandboxes export.
-  Omitted when the variable is unset, so the script also works on a host
-  installation of Claude Code.
-- **model** (cyan).
+  It is shown even when it matches the project, since a sandbox can hold
+  several directories. Omitted when the variable is unset, so the script also
+  works on a host installation of Claude Code.
+- **model** (cyan) and its **effort level** (dimmed), when the model has one.
 - **project/branch** (magenta). The project is the name of git's main worktree,
-  so a session in a linked worktree still shows as `<project>/<branch>`. Long
-  branch names are truncated. Outside a git repository the folder name is
-  shown alone.
-- **session**, coloured green, yellow or red by how much of the 5-hour quota is
-  used, with the time until it resets.
-- **context**, how full the context window is, coloured the same way. It reads
-  `n/a` until the session's first response.
+  so a session in a linked worktree still shows as `<project>/<branch>`.
+  Outside a git repository the folder name is shown alone.
+
+Line 2, printed only once one of these applies:
+
+- **context**, how full the context window is: green, yellow from 70%, red
+  from 90%. Absent until the session's first response.
+- **cold**, once the prompt cache has expired, with the number of tokens the
+  next message will process again.
+- **5-hour usage** with the time until it resets, only from 70%: yellow, red
+  from 90%.
+
+The permission mode is not in the status line. Claude Code does not pass it to
+status line scripts, and its own footer, just below, shows it.
+
+Claude Code passes the terminal width in `COLUMNS` and cuts off a line that
+comes within four columns of it. When line 1 is too long, the script shortens
+the branch, then drops the effort level, then shortens the project name.
 
 `claude-config.dockerfile` is a `FROM scratch` overlay that copies
 `files/statusline.sh` to `/usr/local/bin/claude-statusline` with mode 0755. It
@@ -77,8 +92,8 @@ mounted over `/home/agent` would hide it.
 
 The hook also links `~/.claude/statusline.sh` to the script, unless a regular
 file is already there. A project whose own `.claude/statusline.sh` calls
-`~/.claude/statusline.sh` to print this line above its own keeps working;
-without the link that first line comes out blank. A project's
+`~/.claude/statusline.sh` to print these lines above its own keeps working;
+without the link it prints a blank first line. A project's
 `.claude/settings.json` that registers its own `statusLine` overrides this one.
 
 ### Theme

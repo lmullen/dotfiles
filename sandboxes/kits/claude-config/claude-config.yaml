@@ -2,9 +2,10 @@
 # Docker Sandboxes kit (schema v3 mixin) with my Claude Code configuration for
 # every sandbox:
 #
-#   - Status line: /usr/local/bin/claude-statusline (sandbox name, model,
-#     project/branch, 5-hour session usage, context window usage), registered
-#     under `statusLine` in ~/.claude/settings.json. The script ships in the
+#   - Status line: /usr/local/bin/claude-statusline, two lines (sandbox name,
+#     model and effort, project/branch; then context usage, a cold prompt
+#     cache, and 5-hour usage once it is high), registered under `statusLine`
+#     in ~/.claude/settings.json. The script ships in the
 #     overlay built by claude-config.dockerfile.
 #   - Remote Control at startup: `remoteControlAtStartup: true` in
 #     ~/.claude/settings.json, the key /config's "Enable Remote Control for all
@@ -22,11 +23,12 @@
 schemaVersion: "3"
 kind: mixin
 # The kit's own version, not the version of anything it installs.
-version: "3.0.0"
+version: "3.1.0"
 displayName: Claude Code configuration (lmullen)
 description: >-
-  My Claude Code settings for a sandbox: a status line (sandbox, model,
-  project/branch, 5-hour usage, context usage), Remote Control at startup, and
+  My Claude Code settings for a sandbox: a two-line status line (sandbox,
+  model and effort, project/branch, context, cold cache, high 5-hour usage),
+  Remote Control at startup, and
   the light theme. Merged into ~/.claude/settings.json and ~/.claude.json with
   jq, so every other key is preserved.
 sourceUrl: https://github.com/lmullen/dotfiles
@@ -68,8 +70,8 @@ capabilities:
             merge "$home/.claude.json" '.theme = "light"'
 
             # A project status line (e.g. a checkout's .claude/statusline.sh)
-            # may wrap ~/.claude/statusline.sh to print this line above its
-            # own; without the link it prints a blank first line. A regular
+            # may wrap ~/.claude/statusline.sh to print these lines above
+            # its own; without the link it prints a blank first line. A regular
             # file already there is left alone.
             s="$home/.claude/statusline.sh"
             if [ ! -e "$s" ] || [ -L "$s" ]; then
