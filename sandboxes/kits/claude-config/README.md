@@ -102,17 +102,22 @@ without the link it prints a blank first line. A project's
 
 Claude Code's footer, below the status line, is drawn by Claude Code and
 cannot be scripted, but `footerLinksRegexes` adds up to five clickable badges
-to it when a pattern matches the conversation. Two patterns turn GitHub
-references into badges labelled `<repo>#<number>`:
+to it when a pattern matches the conversation. Three patterns turn GitHub
+references into badges:
 
-- full issue and pull request URLs, as `gh issue create` and `gh pr create`
-  print them;
-- `owner/repo#123`, linked as an issue (GitHub redirects to the pull request
-  when the number is one).
+- issue URLs, as `gh issue create` prints them, labelled `<repo>#<number>`;
+- pull request URLs, as `gh pr create` prints them, labelled
+  `PR <repo>#<number>`;
+- the `owner/name#number` shorthand, labelled `<repo>#<number>` and linked as
+  an issue (GitHub redirects to the pull request when the number is one).
 
 A badge's URL can use only what the pattern captures, so a bare `#123`, which
-names no repository, cannot be linked. Claude Code runs the patterns on its UI
-thread, so they are kept linear. The footer's own PR badge is left on.
+names no repository, cannot be linked. The patterns run over everything in
+the conversation, tool output and examples included, and cannot check that
+an issue exists, so made-up references produce dead badges. Placeholder
+owners and repositories (`owner/`, `org/`, `user/`, `repo#`, in either case)
+are skipped for that reason. Claude Code runs the patterns on its UI thread,
+so they are kept linear. The footer's own PR badge is left on.
 
 ### Theme
 

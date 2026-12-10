@@ -69,18 +69,29 @@ capabilities:
             #
             # The badges turn GitHub issue and pull request references in the
             # conversation into links in the footer: full URLs, as gh prints
-            # them, and owner/repo#123. A badge's URL can use only what the
-            # pattern captures, so a bare #123 (no repository) is not matched.
+            # them, and the owner/name#number shorthand. Pull request URLs
+            # get a "PR" label so they can be told from issues. A badge's URL
+            # can use only what the pattern captures, so a bare #123 (no
+            # repository) is not matched.
+            #
+            # The patterns match any text in the conversation, examples
+            # included, and cannot check that an issue exists. Placeholder
+            # owners and repositories (owner/, org/, user/, repo#, in either
+            # case) are skipped, since documentation uses them as examples.
             # Keep the patterns linear: Claude Code runs them on the UI thread.
             merge "$home/.claude/settings.json" '
               .statusLine = {type: "command", command: "/usr/local/bin/claude-statusline", padding: 0}
               | .footerLinksRegexes = [
                   {type: "regex",
-                   pattern: "https://github\\.com/(?<owner>[\\w.-]+)/(?<repo>[\\w.-]+)/(?<kind>issues|pull)/(?<num>\\d+)",
-                   url: "https://github.com/{owner}/{repo}/{kind}/{num}",
+                   pattern: "https://github\\.com/(?!(?:owner|org|user|OWNER|ORG|USER)/)(?<owner>[\\w.-]+)/(?<repo>[\\w.-]+)/issues/(?<num>\\d+)",
+                   url: "https://github.com/{owner}/{repo}/issues/{num}",
                    label: "{repo}#{num}"},
                   {type: "regex",
-                   pattern: "\\b(?<owner>[\\w.-]+)/(?<repo>[\\w.-]+)#(?<num>\\d+)\\b",
+                   pattern: "https://github\\.com/(?!(?:owner|org|user|OWNER|ORG|USER)/)(?<owner>[\\w.-]+)/(?<repo>[\\w.-]+)/pull/(?<num>\\d+)",
+                   url: "https://github.com/{owner}/{repo}/pull/{num}",
+                   label: "PR {repo}#{num}"},
+                  {type: "regex",
+                   pattern: "\\b(?!(?:owner|org|user|OWNER|ORG|USER)/)(?<owner>[\\w.-]+)/(?!(?:repo|REPO)#)(?<repo>[\\w.-]+)#(?<num>\\d+)\\b",
                    url: "https://github.com/{owner}/{repo}/issues/{num}",
                    label: "{repo}#{num}"}
                 ]
