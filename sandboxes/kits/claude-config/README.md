@@ -9,6 +9,7 @@ replaces three earlier kits: `claude-statusline`, `remote-control` and
 | Setting | Where | Value |
 |---|---|---|
 | Status line | `statusLine` in `~/.claude/settings.json` | `/usr/local/bin/claude-statusline`, shipped in the kit's overlay |
+| Footer link badges | `footerLinksRegexes` in `~/.claude/settings.json` | GitHub issue and PR URLs, and `owner/repo#123` |
 | Remote Control at startup | `remoteControlAtStartup` in `~/.claude/settings.json` | `true` |
 | Theme | `theme` in `~/.claude.json` | `light` |
 
@@ -49,12 +50,12 @@ project's settings cannot turn it on), and the theme lives in
 
 ### Status line
 
-Two lines, so the status line fits a normal terminal: where the session is
-and what is answering it, then gauges that appear only when they matter.
+Two lines, so the status line fits a normal terminal: where the session is,
+then the model and gauges about it that appear only when they matter.
 
 ```
-legal-modernism · Opus 5.5 high · legal-modernism/fix-linker
-41% ctx · cold 180k · 84% ↻1h12m
+sbx: legal-modernism · legal-modernism/fix-linker
+Opus 5.5 high · 41% ctx · cold 180k · 84% ↻1h12m
 ```
 
 Line 1:
@@ -63,13 +64,13 @@ Line 1:
   It is shown even when it matches the project, since a sandbox can hold
   several directories. Omitted when the variable is unset, so the script also
   works on a host installation of Claude Code.
-- **model** (cyan) and its **effort level** (dimmed), when the model has one.
 - **project/branch** (magenta). The project is the name of git's main worktree,
   so a session in a linked worktree still shows as `<project>/<branch>`.
   Outside a git repository the folder name is shown alone.
 
-Line 2, printed only once one of these applies:
+Line 2:
 
+- **model** (cyan) and its **effort level** (dimmed), when the model has one.
 - **context**, how full the context window is: green, yellow from 70%, red
   from 90%. Absent until the session's first response.
 - **cold**, once the prompt cache has expired, with the number of tokens the
@@ -82,7 +83,8 @@ status line scripts, and its own footer, just below, shows it.
 
 Claude Code passes the terminal width in `COLUMNS` and cuts off a line that
 comes within four columns of it. When line 1 is too long, the script shortens
-the branch, then drops the effort level, then shortens the project name.
+the branch and then the project name; when line 2 is, it drops the effort
+level.
 
 `claude-config.dockerfile` is a `FROM scratch` overlay that copies
 `files/statusline.sh` to `/usr/local/bin/claude-statusline` with mode 0755. It
@@ -95,6 +97,22 @@ file is already there. A project whose own `.claude/statusline.sh` calls
 `~/.claude/statusline.sh` to print these lines above its own keeps working;
 without the link it prints a blank first line. A project's
 `.claude/settings.json` that registers its own `statusLine` overrides this one.
+
+### Footer link badges
+
+Claude Code's footer, below the status line, is drawn by Claude Code and
+cannot be scripted, but `footerLinksRegexes` adds up to five clickable badges
+to it when a pattern matches the conversation. Two patterns turn GitHub
+references into badges labelled `<repo>#<number>`:
+
+- full issue and pull request URLs, as `gh issue create` and `gh pr create`
+  print them;
+- `owner/repo#123`, linked as an issue (GitHub redirects to the pull request
+  when the number is one).
+
+A badge's URL can use only what the pattern captures, so a bare `#123`, which
+names no repository, cannot be linked. Claude Code runs the patterns on its UI
+thread, so they are kept linear. The footer's own PR badge is left on.
 
 ### Theme
 

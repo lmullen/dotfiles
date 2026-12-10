@@ -1,34 +1,35 @@
 #!/bin/bash
 # Claude Code status line, two lines. Reads the status-line JSON from stdin.
 #
-#   legal-modernism · Opus 5.5 high · legal-modernism/fix-linker
-#   41% ctx · cold 180k · 84% ↻1h12m
+#   sbx: legal-modernism · legal-modernism/fix-linker
+#   Opus 5.5 high · 41% ctx · cold 180k · 84% ↻1h12m
 #
-# Line 1, where the session is and what is answering it:
+# Line 1, where the session is:
 #   - sandbox name (yellow), from SANDBOX_NAME, which Docker Sandboxes export.
 #     Kept even when it matches the project name, since a sandbox can hold
 #     several directories. Omitted when the variable is unset, so the script
 #     also works on a host installation of Claude Code.
-#   - model (cyan) and reasoning effort (dimmed), when the model has one.
 #   - project/branch (magenta). The project is the name of git's main worktree,
 #     so a session in a linked worktree still reads "<project>/<branch>".
 #     Outside a git repository the folder name is shown alone.
 #
-# Line 2, gauges, each shown only when there is something to say:
+# Line 2, the model and its gauges. The gauges are shown only when there is
+# something to say:
+#   - model (cyan) and reasoning effort (dimmed), when the model has one.
 #   - context: how full the context window is; green, yellow from 70%, red
 #     from 90%. Absent until the session's first response.
 #   - cold cache: once the prompt cache has expired, how many tokens the next
 #     message will process again.
 #   - 5-hour usage, with the time until it resets: only from 70%, yellow, red
 #     from 90%.
-#   When none applies (before the first response) only line 1 is printed.
 #
 # The permission mode is not here: Claude Code does not pass it to status line
 # scripts, and its own footer, below this line, shows it.
 #
 # Width: Claude Code passes the terminal width in COLUMNS and cuts off a line
-# that comes within 4 columns of it. When line 1 is too long, it is shortened
-# in this order until it fits: the branch, the effort level, the project name.
+# that comes within 4 columns of it. A line 1 that is too long has its branch
+# and then its project name shortened; a line 2 that is too long loses the
+# effort level.
 
 export LC_ALL=C.UTF-8   # so ${#var} counts characters, not bytes
 
@@ -93,18 +94,21 @@ shorten() {
 # Visible width of line 1 for the current values of the parts.
 line1_width() {
   local w=0 n=0
-  [ -n "$SANDBOX_NAME" ] && { w=$((w + ${#SANDBOX_NAME})); n=$((n + 1)); }
-  w=$((w + ${#model})); n=$((n + 1))
-  [ -n "$effort" ] && w=$((w + 1 + ${#effort}))
+  [ -n "$SANDBOX_NAME" ] && { w=$((w + 5 + ${#SANDBOX_NAME})); n=$((n + 1)); }
   if [ -n "$project" ]; then
     w=$((w + ${#project})); n=$((n + 1))
     [ -n "$branch" ] && w=$((w + 1 + ${#branch}))
   fi
-  echo $((w + (n - 1) * SEP_WIDTH))
+  [ "$n" -gt 1 ] && w=$((w + (n - 1) * SEP_WIDTH))
+  echo "$w"
 }
 
+max=""
 if [ -n "$COLUMNS" ] && [ "$COLUMNS" -gt 0 ] 2>/dev/null; then
   max=$((COLUMNS - 4))
+fi
+
+if [ -n "$max" ]; then
   over=$(( $(line1_width) - max ))
   # 1. The branch, down to 12 characters.
   if [ "$over" -gt 0 ] && [ "${#branch}" -gt 12 ]; then
@@ -112,12 +116,7 @@ if [ -n "$COLUMNS" ] && [ "$COLUMNS" -gt 0 ] 2>/dev/null; then
     branch=$(shorten "$branch" "$keep")
     over=$(( $(line1_width) - max ))
   fi
-  # 2. The effort level.
-  if [ "$over" -gt 0 ] && [ -n "$effort" ]; then
-    effort=""
-    over=$(( $(line1_width) - max ))
-  fi
-  # 3. The project name, down to 8 characters.
+  # 2. The project name, down to 8 characters.
   if [ "$over" -gt 0 ] && [ "${#project}" -gt 8 ]; then
     keep=$(( ${#project} - over )); [ "$keep" -lt 8 ] && keep=8
     project=$(shorten "$project" "$keep")
@@ -125,11 +124,10 @@ if [ -n "$COLUMNS" ] && [ "$COLUMNS" -gt 0 ] 2>/dev/null; then
 fi
 
 line1=""
-[ -n "$SANDBOX_NAME" ] && line1="${yellow}${SANDBOX_NAME}${reset}${sep}"
-line1+="${cyan}${model}${reset}"
-[ -n "$effort" ] && line1+=" ${dim}${effort}${reset}"
+[ -n "$SANDBOX_NAME" ] && line1="${yellow}sbx: ${SANDBOX_NAME}${reset}"
 if [ -n "$project" ]; then
-  line1+="${sep}${magenta}${project}"
+  [ -n "$line1" ] && line1+="$sep"
+  line1+="${magenta}${project}"
   [ -n "$branch" ] && line1+="/${branch}"
   line1+="${reset}"
 fi
@@ -145,10 +143,17 @@ level_color() {
 }
 
 gauges=()
+gauges_width=0   # visible width of the gauges, separators included
+
+# add_gauge COLORED PLAIN: append a gauge and count its visible width.
+add_gauge() {
+  gauges+=("$1")
+  gauges_width=$((gauges_width + SEP_WIDTH + ${#2}))
+}
 
 if [ -n "$context" ]; then
   pct=$(printf '%.0f' "$context")
-  gauges+=("$(level_color "$pct")${pct}% ctx${reset}")
+  add_gauge "$(level_color "$pct")${pct}% ctx${reset}" "${pct}% ctx"
 fi
 
 # Cold: caching was seen this session and the cached prefix has expired.
@@ -168,7 +173,7 @@ if [ "$cache_seen" = "true" ]; then
         tokens=" $recache"
       fi
     fi
-    gauges+=("${blue}cold${tokens}${reset}")
+    add_gauge "${blue}cold${tokens}${reset}" "cold${tokens}"
   fi
 fi
 
@@ -181,15 +186,20 @@ if [ -n "$usage" ]; then
       [ "$left" -lt 0 ] && left=0
       resets=" ↻$(( left / 3600 ))h$(( (left % 3600) / 60 ))m"
     fi
-    gauges+=("$(level_color "$pct")${pct}%${resets}${reset}")
+    add_gauge "$(level_color "$pct")${pct}%${resets}${reset}" "${pct}%${resets}"
   fi
 fi
 
 # --- Output ------------------------------------------------------------------
 
-printf '%s\n' "$line1"
-if [ "${#gauges[@]}" -gt 0 ]; then
-  line2="${gauges[0]}"
-  for g in "${gauges[@]:1}"; do line2+="${sep}${g}"; done
-  printf '%s\n' "$line2"
+# Drop the effort level when line 2 would not fit.
+if [ -n "$max" ] && [ -n "$effort" ] &&
+   [ $(( ${#model} + 1 + ${#effort} + gauges_width )) -gt "$max" ]; then
+  effort=""
 fi
+line2="${cyan}${model}${reset}"
+[ -n "$effort" ] && line2+=" ${dim}${effort}${reset}"
+for g in "${gauges[@]}"; do line2+="${sep}${g}"; done
+
+[ -n "$line1" ] && printf '%s\n' "$line1"
+printf '%s\n' "$line2"

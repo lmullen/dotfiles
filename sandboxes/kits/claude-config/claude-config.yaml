@@ -2,11 +2,14 @@
 # Docker Sandboxes kit (schema v3 mixin) with my Claude Code configuration for
 # every sandbox:
 #
-#   - Status line: /usr/local/bin/claude-statusline, two lines (sandbox name,
-#     model and effort, project/branch; then context usage, a cold prompt
-#     cache, and 5-hour usage once it is high), registered under `statusLine`
-#     in ~/.claude/settings.json. The script ships in the
+#   - Status line: /usr/local/bin/claude-statusline, two lines (sandbox name
+#     and project/branch; then the model and effort, context usage, a cold
+#     prompt cache, and 5-hour usage once it is high), registered under
+#     `statusLine` in ~/.claude/settings.json. The script ships in the
 #     overlay built by claude-config.dockerfile.
+#   - Footer link badges: `footerLinksRegexes` in ~/.claude/settings.json
+#     turns GitHub issue and pull request references in the conversation
+#     into clickable badges below the input box.
 #   - Remote Control at startup: `remoteControlAtStartup: true` in
 #     ~/.claude/settings.json, the key /config's "Enable Remote Control for all
 #     sessions" writes. It only counts at user scope; Claude Code ignores it in
@@ -27,8 +30,8 @@ version: "3.1.0"
 displayName: Claude Code configuration (lmullen)
 description: >-
   My Claude Code settings for a sandbox: a two-line status line (sandbox,
-  model and effort, project/branch, context, cold cache, high 5-hour usage),
-  Remote Control at startup, and
+  project/branch, model and effort, context, cold cache, high 5-hour usage),
+  GitHub link badges in the footer, Remote Control at startup, and
   the light theme. Merged into ~/.claude/settings.json and ~/.claude.json with
   jq, so every other key is preserved.
 sourceUrl: https://github.com/lmullen/dotfiles
@@ -60,10 +63,27 @@ capabilities:
               chown agent:agent "$1"
             }
 
-            # Status line and Remote Control: user settings. An existing
-            # statusLine is replaced by design.
+            # Status line, footer link badges and Remote Control: user
+            # settings. An existing statusLine or footerLinksRegexes is
+            # replaced by design.
+            #
+            # The badges turn GitHub issue and pull request references in the
+            # conversation into links in the footer: full URLs, as gh prints
+            # them, and owner/repo#123. A badge's URL can use only what the
+            # pattern captures, so a bare #123 (no repository) is not matched.
+            # Keep the patterns linear: Claude Code runs them on the UI thread.
             merge "$home/.claude/settings.json" '
               .statusLine = {type: "command", command: "/usr/local/bin/claude-statusline", padding: 0}
+              | .footerLinksRegexes = [
+                  {type: "regex",
+                   pattern: "https://github\\.com/(?<owner>[\\w.-]+)/(?<repo>[\\w.-]+)/(?<kind>issues|pull)/(?<num>\\d+)",
+                   url: "https://github.com/{owner}/{repo}/{kind}/{num}",
+                   label: "{repo}#{num}"},
+                  {type: "regex",
+                   pattern: "\\b(?<owner>[\\w.-]+)/(?<repo>[\\w.-]+)#(?<num>\\d+)\\b",
+                   url: "https://github.com/{owner}/{repo}/issues/{num}",
+                   label: "{repo}#{num}"}
+                ]
               | .remoteControlAtStartup = true'
 
             # Theme: Claude Code keeps it in ~/.claude.json, not settings.json.
@@ -83,7 +103,7 @@ capabilities:
             # content this kit does not own.
             chown agent:agent "$home/.claude"
           user: "0"
-          description: Merge statusLine and remoteControlAtStartup into ~/.claude/settings.json and theme into ~/.claude.json (jq, other keys preserved), and link ~/.claude/statusline.sh to the status line script
+          description: Merge statusLine, footerLinksRegexes and remoteControlAtStartup into ~/.claude/settings.json and theme into ~/.claude.json (jq, other keys preserved), and link ~/.claude/statusline.sh to the status line script
 
   # A mixin contributes a body only; `filename:` belongs to the workload.
   - type: com.docker.sandbox/agent-context@1
