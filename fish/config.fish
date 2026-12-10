@@ -12,6 +12,19 @@ fish_add_path /Applications/Obsidian.app/Contents/MacOS/
 source $HOME/.env.fish
 
 # Prompt
+
+# Git information shown after the directory: branch, * when there are
+# uncommitted changes, + when changes are staged, % when there are
+# untracked files, and ↑/↓ commits ahead of or behind upstream
+set -g __fish_git_prompt_showdirtystate 1
+set -g __fish_git_prompt_showuntrackedfiles 1
+set -g __fish_git_prompt_showupstream informative
+set -g __fish_git_prompt_char_dirtystate "*"
+set -g __fish_git_prompt_char_stagedstate "+"
+set -g __fish_git_prompt_char_upstream_ahead "↑"
+set -g __fish_git_prompt_char_upstream_behind "↓"
+set -g __fish_git_prompt_color magenta
+
 function fish_prompt --description "Display the main prompt"
     # Get the user and hostname
     set -l user (set_color green)(whoami)(set_color normal)
@@ -27,15 +40,35 @@ function fish_prompt --description "Display the main prompt"
     end
     set suffix (set_color red)$suffix(set_color normal)
 
-    printf "\n%s@%s:%s\n%s " $user $host $dir $suffix
+    # Git branch and status, empty outside a repository
+    set -l vcs (fish_vcs_prompt)
+
+    printf "\n%s@%s:%s%s\n%s " $user $host $dir "$vcs" $suffix
 end
 
 function fish_right_prompt --description "Display the right prompt"
-    set -l last_status $status
+    # Capture before anything else runs and overwrites it
+    set -l last_pipestatus $pipestatus
+
+    # Exit status of every command in the last pipeline, e.g. [0|1],
+    # shown only when at least one of them failed
     set -l stat
-    if test $last_status -ne 0
-        set stat (set_color red)"[$last_status]"(set_color normal)
+    if string match -qvr '^0$' -- $last_pipestatus
+        set stat (set_color red)"["(string join "|" $last_pipestatus)"]"(set_color normal)
     end
+
+    # How long the last command took, shown only when 5 seconds or more
+    set -l dur
+    if test "$CMD_DURATION" -ge 5000 2>/dev/null
+        set -l secs (math --scale=0 "$CMD_DURATION / 1000")
+        if test $secs -ge 60
+            set dur (printf "%dm%02ds" (math --scale=0 "$secs / 60") (math "$secs % 60"))
+        else
+            set dur (math --scale=1 "floor($CMD_DURATION / 100) / 10")s
+        end
+        set dur (set_color yellow)$dur(set_color normal)
+    end
+
     set -l lawdb
     if test "$LAW_DB_ENV" = "PROD"
         set lawdb "[🟢 LAW PROD]"
@@ -43,7 +76,7 @@ function fish_right_prompt --description "Display the right prompt"
         set lawdb "[🟡 LAW DEV]"
     end
 
-    echo $lawdb $stat
+    echo $lawdb $dur $stat
 end
 
 

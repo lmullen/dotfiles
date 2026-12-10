@@ -1,136 +1,205 @@
 #!/bin/bash
-# Claude Code status line: [sandbox ·] model · project/branch · 5-hour session usage · context window usage
-# Reads the status-line JSON object from stdin.
+# Claude Code status line, two lines. Reads the status-line JSON from stdin.
 #
-# This is the status line kept in the legal-modernism repository at
-# .claude/statusline.sh, packaged as a Docker Sandbox kit (see the README.md one
-# directory up) so it can be used in any sandbox, whatever project is checked
-# out there. The kit's overlay installs it as /usr/local/bin/claude-statusline.
+#   sbx: legal-modernism · legal-modernism/fix-linker
+#   Opus 5.5 high · 41% ctx · cold 180k · 84% ↻1h12m
 #
-# Sandbox: when SANDBOX_NAME is set (Docker Sandboxes export it), the line opens
-# with the sandbox's name, so sessions in different sandboxes can be told apart.
-# Without it the segment is omitted, so the script also reports correctly on a
-# host installation of Claude Code.
+# Line 1, where the session is:
+#   - sandbox name (yellow), from SANDBOX_NAME, which Docker Sandboxes export.
+#     Kept even when it matches the project name, since a sandbox can hold
+#     several directories. Omitted when the variable is unset, so the script
+#     also works on a host installation of Claude Code.
+#   - project/branch (magenta). The project is the name of git's main worktree,
+#     so a session in a linked worktree still reads "<project>/<branch>".
+#     Outside a git repository the folder name is shown alone.
 #
-# Git worktrees: a session that has entered a worktree (.claude/worktrees/<name>)
-# reports the worktree as workspace.current_dir, while workspace.project_dir stays
-# the directory Claude was launched from. So the branch is read from current_dir
-# (the checkout actually being edited), and the project name is taken from git's
-# main worktree, so a worktree shows as "<project>/<branch>" rather than
-# "<worktree-folder>/<main-checkout-branch>".
+# Line 2, the model and its gauges. The gauges are shown only when there is
+# something to say:
+#   - model (cyan) and reasoning effort (dimmed), when the model has one.
+#   - context: how full the context window is; green, yellow from 70%, red
+#     from 90%. Absent until the session's first response.
+#   - cold cache: once the prompt cache has expired, how many tokens the next
+#     message will process again.
+#   - 5-hour usage, with the time until it resets: only from 70%, yellow, red
+#     from 90%.
+#
+# The permission mode is not here: Claude Code does not pass it to status line
+# scripts, and its own footer, below this line, shows it.
+#
+# Width: Claude Code passes the terminal width in COLUMNS and cuts off a line
+# that comes within 4 columns of it. A line 1 that is too long has its branch
+# and then its project name shortened; a line 2 that is too long loses the
+# effort level.
+
+export LC_ALL=C.UTF-8   # so ${#var} counts characters, not bytes
 
 input=$(cat)
 
-model=$(printf '%s' "$input" | jq -r '.model.display_name // "unknown"')
-proj_dir=$(printf '%s' "$input" | jq -r '.workspace.project_dir // .cwd // empty')
-cur_dir=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd // .workspace.project_dir // empty')
-usage=$(printf '%s' "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-context=$(printf '%s' "$input" | jq -r '.context_window.used_percentage // empty')
-resets_at=$(printf '%s' "$input" | jq -r '
-  .rate_limits.five_hour.resets_at
-  // .rate_limits.five_hour.reset_at
-  // .rate_limits.five_hour.resetsAt
-  // empty')
+# One jq call; fields are separated by the unit separator so empty ones survive.
+IFS=$'\037' read -r model effort cur_dir context cache_seen cache_warm \
+  cache_expires recache usage resets_at < <(
+  printf '%s' "$input" | jq -r '[
+    .model.display_name // "unknown",
+    .effort.level // "",
+    .workspace.current_dir // .cwd // .workspace.project_dir // "",
+    .context_window.used_percentage // "",
+    .prompt_cache.caching_observed // false,
+    .prompt_cache.warm // false,
+    .prompt_cache.expires_at // "",
+    .prompt_cache.recache_tokens_if_cold // "",
+    .rate_limits.five_hour.used_percentage // "",
+    .rate_limits.five_hour.resets_at // ""
+  ] | map(tostring) | join("\u001f")')
 
-# ANSI colors
+yellow=$'\033[33m'
 cyan=$'\033[36m'
 magenta=$'\033[35m'
-yellow=$'\033[33m'
-gray=$'\033[90m'
+green=$'\033[32m'
+red=$'\033[31m'
+blue=$'\033[34m'
+dim=$'\033[2m'
 reset=$'\033[0m'
+sep=" ${dim}·${reset} "
+SEP_WIDTH=3
 
-# Resolve a reset value to epoch seconds. Claude Code sends a Unix epoch
-# integer; also tolerate an ISO-8601 string (GNU date, then BSD date fallback).
-to_epoch() {
-  case "$1" in
-    ''|*[!0-9]*)
-      date -d "$1" +%s 2>/dev/null && return
-      date -j -f "%Y-%m-%dT%H:%M:%S%z" "${1/Z/+0000}" +%s 2>/dev/null
-      ;;
-    *) printf '%s' "$1" ;;   # already an epoch integer
-  esac
-}
+now=$(date +%s)
 
-WINDOW=18000  # five hours in seconds
+# --- Line 1 ------------------------------------------------------------------
 
-# --- Sandbox name --------------------------------------------------------
-sandbox_segment=""
-if [ -n "$SANDBOX_NAME" ]; then
-  sandbox_segment="${yellow}sbx: ${SANDBOX_NAME}${reset}  ·  "
-fi
-
-# --- Project root + git branch -------------------------------------------
-proj_segment=""
-[ -z "$cur_dir" ] && cur_dir=$proj_dir
-if [ -n "$cur_dir" ] || [ -n "$proj_dir" ]; then
-  # Project name: the main worktree's directory, which is the same whether the
-  # session is in the main checkout or in a linked worktree. `git worktree list`
-  # always prints the main worktree first. Fall back to the folder name when
-  # the directory is not a git repo.
+project=""
+branch=""
+if [ -n "$cur_dir" ]; then
+  # `git worktree list` always prints the main worktree first.
   main_root=$(git -C "$cur_dir" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
   if [ -n "$main_root" ]; then
-    proj_name=$(basename "$main_root")
+    project=$(basename "$main_root")
+    branch=$(git -C "$cur_dir" branch --show-current 2>/dev/null)
+    [ -z "$branch" ] && branch=$(git -C "$cur_dir" rev-parse --short HEAD 2>/dev/null)
   else
-    proj_name=$(basename "${proj_dir:-$cur_dir}")
-  fi
-
-  # Branch of the checkout the session is actually working in.
-  branch=$(git -C "$cur_dir" branch --show-current 2>/dev/null)
-  [ -z "$branch" ] && branch=$(git -C "$cur_dir" rev-parse --short HEAD 2>/dev/null)
-  # Truncate long branch names with an ellipsis.
-  MAX_BRANCH=25
-  if [ "${#branch}" -gt "$MAX_BRANCH" ]; then
-    branch="${branch:0:$((MAX_BRANCH - 1))}…"
-  fi
-  if [ -n "$branch" ]; then
-    proj_segment="${magenta}${proj_name}/${branch}${reset}  ·  "
-  else
-    proj_segment="${magenta}${proj_name}${reset}  ·  "
+    project=$(basename "$cur_dir")
   fi
 fi
 
-# --- Session usage -------------------------------------------------------
-if [ -n "$usage" ]; then
-  pct_used=$(printf '%.0f' "$usage")
-
-  # Color the whole segment by how much of the quota is consumed.
-  if   [ "$pct_used" -ge 90 ]; then col=$'\033[31m'   # red
-  elif [ "$pct_used" -ge 70 ]; then col=$'\033[33m'   # yellow
-  else                              col=$'\033[32m'   # green
+# shorten TEXT MAX: cut TEXT to MAX characters, ending in an ellipsis.
+shorten() {
+  if [ "${#1}" -le "$2" ]; then
+    printf '%s' "$1"
+  elif [ "$2" -le 1 ]; then
+    printf '…'
+  else
+    printf '%s…' "${1:0:$(($2 - 1))}"
   fi
+}
 
-  resets_prefix=""
-  if [ -n "$resets_at" ]; then
-    reset_epoch=$(to_epoch "$resets_at")
-    if [ -n "$reset_epoch" ]; then
-      now=$(date +%s)
-      left=$(( reset_epoch - now ))
-      [ "$left" -lt 0 ] && left=0
-      [ "$left" -gt "$WINDOW" ] && left=$WINDOW
-      h=$(( left / 3600 ))
-      m=$(( (left % 3600) / 60 ))
-      resets_prefix=" (resets ${h}h${m}m)"
-    fi
+# Visible width of line 1 for the current values of the parts.
+line1_width() {
+  local w=0 n=0
+  [ -n "$SANDBOX_NAME" ] && { w=$((w + 5 + ${#SANDBOX_NAME})); n=$((n + 1)); }
+  if [ -n "$project" ]; then
+    w=$((w + ${#project})); n=$((n + 1))
+    [ -n "$branch" ] && w=$((w + 1 + ${#branch}))
   fi
+  [ "$n" -gt 1 ] && w=$((w + (n - 1) * SEP_WIDTH))
+  echo "$w"
+}
 
-  session_segment="${col}session${resets_prefix}: ${pct_used}%${reset}"
-else
-  session_segment="${gray}session: n/a${reset}"
+max=""
+if [ -n "$COLUMNS" ] && [ "$COLUMNS" -gt 0 ] 2>/dev/null; then
+  max=$((COLUMNS - 4))
 fi
 
-# --- Context window ------------------------------------------------------
-# used_percentage is null until the session's first API response.
+if [ -n "$max" ]; then
+  over=$(( $(line1_width) - max ))
+  # 1. The branch, down to 12 characters.
+  if [ "$over" -gt 0 ] && [ "${#branch}" -gt 12 ]; then
+    keep=$(( ${#branch} - over )); [ "$keep" -lt 12 ] && keep=12
+    branch=$(shorten "$branch" "$keep")
+    over=$(( $(line1_width) - max ))
+  fi
+  # 2. The project name, down to 8 characters.
+  if [ "$over" -gt 0 ] && [ "${#project}" -gt 8 ]; then
+    keep=$(( ${#project} - over )); [ "$keep" -lt 8 ] && keep=8
+    project=$(shorten "$project" "$keep")
+  fi
+fi
+
+line1=""
+[ -n "$SANDBOX_NAME" ] && line1="${yellow}sbx: ${SANDBOX_NAME}${reset}"
+if [ -n "$project" ]; then
+  [ -n "$line1" ] && line1+="$sep"
+  line1+="${magenta}${project}"
+  [ -n "$branch" ] && line1+="/${branch}"
+  line1+="${reset}"
+fi
+
+# --- Line 2 ------------------------------------------------------------------
+
+# level_color PCT: green below 70, yellow below 90, red from 90.
+level_color() {
+  if   [ "$1" -ge 90 ]; then printf '%s' "$red"
+  elif [ "$1" -ge 70 ]; then printf '%s' "$yellow"
+  else                       printf '%s' "$green"
+  fi
+}
+
+gauges=()
+gauges_width=0   # visible width of the gauges, separators included
+
+# add_gauge COLORED PLAIN: append a gauge and count its visible width.
+add_gauge() {
+  gauges+=("$1")
+  gauges_width=$((gauges_width + SEP_WIDTH + ${#2}))
+}
+
 if [ -n "$context" ]; then
-  pct_context=$(printf '%.0f' "$context")
-
-  if   [ "$pct_context" -ge 90 ]; then col=$'\033[31m'   # red
-  elif [ "$pct_context" -ge 70 ]; then col=$'\033[33m'   # yellow
-  else                                 col=$'\033[32m'   # green
-  fi
-
-  context_segment="${col}context: ${pct_context}%${reset}"
-else
-  context_segment="${gray}context: n/a${reset}"
+  pct=$(printf '%.0f' "$context")
+  add_gauge "$(level_color "$pct")${pct}% ctx${reset}" "${pct}% ctx"
 fi
 
-printf "%b%s%s%s  ·  %b%b  ·  %b" "$sandbox_segment" "$cyan" "$model" "$reset" "$proj_segment" "$session_segment" "$context_segment"
+# Cold: caching was seen this session and the cached prefix has expired.
+if [ "$cache_seen" = "true" ]; then
+  cold=false
+  if [ "$cache_warm" != "true" ]; then
+    cold=true
+  elif [ -n "$cache_expires" ] && [ "$cache_expires" -le "$now" ] 2>/dev/null; then
+    cold=true
+  fi
+  if [ "$cold" = true ]; then
+    tokens=""
+    if [ -n "$recache" ] && [ "$recache" -gt 0 ] 2>/dev/null; then
+      if [ "$recache" -ge 1000 ]; then
+        tokens=" $(( (recache + 500) / 1000 ))k"
+      else
+        tokens=" $recache"
+      fi
+    fi
+    add_gauge "${blue}cold${tokens}${reset}" "cold${tokens}"
+  fi
+fi
+
+if [ -n "$usage" ]; then
+  pct=$(printf '%.0f' "$usage")
+  if [ "$pct" -ge 70 ]; then
+    resets=""
+    if [ -n "$resets_at" ] && [ "$resets_at" -eq "$resets_at" ] 2>/dev/null; then
+      left=$(( resets_at - now ))
+      [ "$left" -lt 0 ] && left=0
+      resets=" ↻$(( left / 3600 ))h$(( (left % 3600) / 60 ))m"
+    fi
+    add_gauge "$(level_color "$pct")${pct}%${resets}${reset}" "${pct}%${resets}"
+  fi
+fi
+
+# --- Output ------------------------------------------------------------------
+
+# Drop the effort level when line 2 would not fit.
+if [ -n "$max" ] && [ -n "$effort" ] &&
+   [ $(( ${#model} + 1 + ${#effort} + gauges_width )) -gt "$max" ]; then
+  effort=""
+fi
+line2="${cyan}${model}${reset}"
+[ -n "$effort" ] && line2+=" ${dim}${effort}${reset}"
+for g in "${gauges[@]}"; do line2+="${sep}${g}"; done
+
+[ -n "$line1" ] && printf '%s\n' "$line1"
+printf '%s\n' "$line2"
