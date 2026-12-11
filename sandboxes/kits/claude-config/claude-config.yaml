@@ -26,7 +26,7 @@
 schemaVersion: "3"
 kind: mixin
 # The kit's own version, not the version of anything it installs.
-version: "3.1.0"
+version: "3.2.0"
 displayName: Claude Code configuration (lmullen)
 description: >-
   My Claude Code settings for a sandbox: a two-line status line (sandbox,
@@ -100,21 +100,11 @@ capabilities:
             # Theme: Claude Code keeps it in ~/.claude.json, not settings.json.
             merge "$home/.claude.json" '.theme = "light"'
 
-            # A project status line (e.g. a checkout's .claude/statusline.sh)
-            # may wrap ~/.claude/statusline.sh to print these lines above
-            # its own; without the link it prints a blank first line. A regular
-            # file already there is left alone.
-            s="$home/.claude/statusline.sh"
-            if [ ! -e "$s" ] || [ -L "$s" ]; then
-              ln -sfn /usr/local/bin/claude-statusline "$s"
-              chown -h agent:agent "$s"
-            fi
-
             # Enumerated, not recursive: ~/.claude holds runtime-managed
             # content this kit does not own.
             chown agent:agent "$home/.claude"
           user: "0"
-          description: Merge statusLine, footerLinksRegexes and remoteControlAtStartup into ~/.claude/settings.json and theme into ~/.claude.json (jq, other keys preserved), and link ~/.claude/statusline.sh to the status line script
+          description: Merge statusLine, footerLinksRegexes and remoteControlAtStartup into ~/.claude/settings.json and theme into ~/.claude.json (jq, other keys preserved)
 
   # A mixin contributes a body only; `filename:` belongs to the workload.
   - type: com.docker.sandbox/agent-context@1
