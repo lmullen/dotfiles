@@ -92,11 +92,8 @@ lands outside the agent's home because an overlay under `/home/agent` would
 have to reproduce the ownership of every parent directory, and a volume
 mounted over `/home/agent` would hide it.
 
-The hook also links `~/.claude/statusline.sh` to the script, unless a regular
-file is already there. A project whose own `.claude/statusline.sh` calls
-`~/.claude/statusline.sh` to print these lines above its own keeps working;
-without the link it prints a blank first line. A project's
-`.claude/settings.json` that registers its own `statusLine` overrides this one.
+A project's `.claude/settings.json` that registers its own `statusLine`
+overrides this one, so none of the projects in these sandboxes registers one.
 
 ### Footer link badges
 
@@ -141,7 +138,7 @@ to claude.ai, which the claude workload already allows.
 ```bash
 jq '{statusLine, remoteControlAtStartup}' ~/.claude/settings.json
 jq .theme ~/.claude.json            # "light"
-ls -l ~/.claude/statusline.sh       # -> /usr/local/bin/claude-statusline
+ls -l /usr/local/bin/claude-statusline   # the script, mode 0755
 ```
 
 To check the descriptor and build the overlay without `sbx`, from inside this
