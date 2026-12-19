@@ -14,9 +14,9 @@ source $HOME/.env.fish
 
 # Prompt
 
-# Git information shown after the directory: branch, * when there are
-# uncommitted changes, + when changes are staged, % when there are
-# untracked files, and ↑/↓ commits ahead of or behind upstream
+# Settings for fish_vcs_prompt, which the prompt no longer calls: branch,
+# * when there are uncommitted changes, + when changes are staged, % when
+# there are untracked files, and ↑/↓ commits ahead of or behind upstream
 set -g __fish_git_prompt_showdirtystate 1
 set -g __fish_git_prompt_showuntrackedfiles 1
 set -g __fish_git_prompt_showupstream informative
@@ -41,10 +41,7 @@ function fish_prompt --description "Display the main prompt"
     end
     set suffix (set_color red)$suffix(set_color normal)
 
-    # Git branch and status, empty outside a repository
-    set -l vcs (fish_vcs_prompt)
-
-    printf "\n%s@%s:%s%s\n%s " $user $host $dir "$vcs" $suffix
+    printf "\n%s@%s:%s\n%s " $user $host $dir $suffix
 end
 
 function fish_right_prompt --description "Display the right prompt"
@@ -63,7 +60,17 @@ function fish_right_prompt --description "Display the right prompt"
     if test "$CMD_DURATION" -ge 5000 2>/dev/null
         set -l secs (math --scale=0 "$CMD_DURATION / 1000")
         if test $secs -ge 60
-            set dur (printf "%dm%02ds" (math --scale=0 "$secs / 60") (math "$secs % 60"))
+            # Days, hours, minutes and seconds, leaving out any unit that is
+            # zero, e.g. 2h5s or 1d3h12m
+            set -l d (math "floor($secs / 86400)")
+            set -l h (math "floor($secs % 86400 / 3600)")
+            set -l m (math "floor($secs % 3600 / 60)")
+            set -l s (math "$secs % 60")
+            test $d -gt 0; and set -a dur {$d}d
+            test $h -gt 0; and set -a dur {$h}h
+            test $m -gt 0; and set -a dur {$m}m
+            test $s -gt 0; and set -a dur {$s}s
+            set dur (string join "" $dur)
         else
             set dur (math --scale=1 "floor($CMD_DURATION / 100) / 10")s
         end
