@@ -20,5 +20,4 @@ were set when it was created:
   one, so in examples and test data use placeholder owners (`owner/`,
   `org/`, `user/`), which are skipped, never a real repository with a
   made-up number.
-- **Remote Control** starts with every session (`remoteControlAtStartup`).
 - **Theme** is `light`.
