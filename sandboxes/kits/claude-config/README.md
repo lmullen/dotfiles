@@ -10,7 +10,6 @@ replaces three earlier kits: `claude-statusline`, `remote-control` and
 |---|---|---|
 | Status line | `statusLine` in `~/.claude/settings.json` | `/usr/local/bin/claude-statusline`, shipped in the kit's overlay |
 | Footer link badges | `footerLinksRegexes` in `~/.claude/settings.json` | GitHub issue and PR URLs, and `owner/repo#123` |
-| Remote Control at startup | `remoteControlAtStartup` in `~/.claude/settings.json` | `true` |
 | Theme | `theme` in `~/.claude.json` | `light` |
 
 ```text
@@ -43,10 +42,8 @@ if it is missing, leaves every other key alone, and gives the files back to the
 replaced, which is the point.
 
 Two settings files, because Claude Code keeps them in different places:
-`statusLine` and `remoteControlAtStartup` are user settings in
-`~/.claude/settings.json` (Remote Control only counts at user scope; a
-project's settings cannot turn it on), and the theme lives in
-`~/.claude.json`.
+`statusLine` and `footerLinksRegexes` are user settings in
+`~/.claude/settings.json`, and the theme lives in `~/.claude.json`.
 
 ### Status line
 
@@ -130,13 +127,12 @@ itself.
 `requires: ["claude", "deb/jq"]`: the settings are Claude Code's and the hook
 runs `jq`; Docker's `claude` workload provides both. The status line script
 also uses `git`, `date`, `sed` and `basename`, standard on the base image. No
-`network-policy@1`: the status line opens no socket, and Remote Control talks
-to claude.ai, which the claude workload already allows.
+`network-policy@1`: the status line opens no socket.
 
 ## Verify inside a sandbox
 
 ```bash
-jq '{statusLine, remoteControlAtStartup}' ~/.claude/settings.json
+jq '{statusLine, footerLinksRegexes}' ~/.claude/settings.json
 jq .theme ~/.claude.json            # "light"
 ls -l /usr/local/bin/claude-statusline   # the script, mode 0755
 ```
