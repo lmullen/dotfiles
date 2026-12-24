@@ -130,6 +130,8 @@ function fish_user_key_bindings
 end
 
 # Aliases
+alias editpost='nvim content/blog/(date +%Y-%m-%d)-*/index.md'
+alias editposts="nvim content/blog/"
 alias R="R --no-save --no-restore-data --quiet"
 alias lawavail="nc -vz -G 5 10.112.12.120 5432"
 
