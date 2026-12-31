@@ -1,0 +1,85 @@
+# Checks for the Go command line utilities in this repository.
+#
+# Every directory with a go.mod is a module, and each module is checked by
+# itself: formatting, tidy dependencies, go vet, a build, and the tests. The
+# modules are found when the workflow runs, so a new utility is covered as
+# soon as it has a go.mod. Each is checked with the Go version its go.mod
+# names.
+
+name: Go
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**.go"
+      - "**/go.mod"
+      - "**/go.sum"
+      - "**/testdata/**"
+      - ".github/workflows/go.yml"
+  pull_request:
+    paths:
+      - "**.go"
+      - "**/go.mod"
+      - "**/go.sum"
+      - "**/testdata/**"
+      - ".github/workflows/go.yml"
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run for the push before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  modules:
+    name: Find the Go modules
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.find.outputs.modules }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: List the directories that have a go.mod
+        id: find
+        run: |
+          modules=$(git ls-files 'go.mod' '*/go.mod' | xargs -r -n1 dirname | jq -R . | jq -cs .)
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+          echo "Modules: $modules"
+
+  check:
+    name: ${{ matrix.module }}
+    needs: modules
+    if: needs.modules.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.modules.outputs.modules) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          # go.mod always exists; go.sum only if the module has dependencies.
+          cache-dependency-path: ${{ matrix.module }}/go.*
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files are not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Check that go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Test
+        run: go test -race ./...

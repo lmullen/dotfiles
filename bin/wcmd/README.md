@@ -161,3 +161,5 @@ There is one departure from the standard, which breaks at every hyphen. A hyphen
 ```
 go test ./...
 ```
+
+GitHub Actions runs them, with `gofmt`, `go vet` and a build, for every Go module in the repository: see `.github/workflows/go.yml`.
