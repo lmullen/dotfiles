@@ -7,19 +7,22 @@ import (
 
 // clean removes from a Markdown document the syntax that is not Markdown
 // proper and that the Markdown parser would otherwise read as prose: Hugo
-// shortcodes, Obsidian comments, and the markers and attributes that
+// shortcodes, Obsidian comments, math, and the markers and attributes that
 // Obsidian and Pandoc add. Fenced code blocks are passed through untouched.
-func clean(src []byte) []byte {
-	return cleanLines(stripSpans(src))
+// It also returns the captions that were given to Hugo shortcodes, which
+// are prose but are no longer in the document.
+func clean(src []byte) (cleaned []byte, captions [][]byte) {
+	stripped, captions := stripSpans(src)
+	return cleanLines(stripped), captions
 }
 
-// stripSpans removes Obsidian comments (%%like this%%) and Hugo shortcodes
-// ({{< like this >}}), either of which may run over several lines. Each is
-// replaced by a space, so the words on either side of it stay apart. The
-// text between an opening and a closing shortcode is kept, since it is
-// usually prose, unless the shortcode holds code.
-func stripSpans(src []byte) []byte {
-	out := make([]byte, 0, len(src))
+// stripSpans removes Obsidian comments (%%like this%%), Hugo shortcodes
+// ({{< like this >}}) and math ($like this$), any of which may run over
+// several lines. Each is replaced by a space, so the words on either side
+// of it stay apart. The text between an opening and a closing shortcode is
+// kept, since it is usually prose, unless the shortcode holds code.
+func stripSpans(src []byte) (out []byte, captions [][]byte) {
+	out = make([]byte, 0, len(src))
 	var fence fenceState
 	// Once a search for the end of a shortcode fails, every later one will
 	// too, and need not be made.
@@ -43,6 +46,28 @@ func stripSpans(src []byte) []byte {
 			out = append(out, c)
 			i++
 			lineStart = true
+		case c == '\\':
+			// A LaTeX math environment is math. Otherwise the backslash
+			// escapes the character after it, which then opens nothing.
+			if end := mathEnvironmentEnd(src, i); end >= 0 {
+				out = append(out, ' ')
+				i = end
+			} else if i+1 < len(src) && src[i+1] != '\n' {
+				out = append(out, src[i:i+2]...)
+				i += 2
+			} else {
+				out = append(out, c)
+				i++
+			}
+		case c == '$':
+			if end := mathEnd(src, i); end >= 0 {
+				out = append(out, ' ')
+				i = end
+			} else {
+				n := runLen(src[i:], '$')
+				out = append(out, src[i:i+n]...)
+				i += n
+			}
 		case c == '`':
 			// Leave a code span as it is.
 			n := runLen(src[i:], '`')
@@ -69,8 +94,12 @@ func stripSpans(src []byte) []byte {
 			}
 			end := -1
 			if !unclosed[kind] {
-				end = shortcodeEnd(src, i)
+				var caption []byte
+				end, caption = shortcodeEnd(src, i)
 				unclosed[kind] = end < 0
+				if caption != nil {
+					captions = append(captions, caption)
+				}
 			}
 			if end >= 0 {
 				out = append(out, ' ')
@@ -84,7 +113,7 @@ func stripSpans(src []byte) []byte {
 			i++
 		}
 	}
-	return out
+	return out, captions
 }
 
 // lineLen returns the length of the first line of b, without its newline.
@@ -126,25 +155,39 @@ func codeSpanEnd(src []byte, from, n int) int {
 	return -1
 }
 
-var shortcodeNameRe = regexp.MustCompile(`^\s*([^\s/>%]+)`)
+var (
+	shortcodeNameRe = regexp.MustCompile(`^\s*([^\s/>%]+)`)
+	// A shortcode's caption parameter, in double quotes or in backticks.
+	shortcodeCaptionRe = regexp.MustCompile("\\bcaption\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|`([^`]*)`)")
+	escapedCharRe      = regexp.MustCompile(`\\(.)`)
+)
 
 // shortcodeEnd finds the end of the Hugo shortcode that opens at src[i]. For
 // a shortcode whose content is code and not prose (highlight, and inline
 // shortcodes, which hold template code) the end is the end of its closing
-// tag. It returns -1 if the shortcode never closes.
-func shortcodeEnd(src []byte, i int) int {
+// tag. It returns -1 if the shortcode never closes. It also returns the
+// shortcode's caption parameter, if it has one, as figure does.
+func shortcodeEnd(src []byte, i int) (end int, caption []byte) {
 	closer := []byte(">}}")
 	if src[i+2] == '%' {
 		closer = []byte("%}}")
 	}
 	k := bytes.Index(src[i+3:], closer)
 	if k < 0 {
-		return -1
+		return -1, nil
 	}
-	end := i + 3 + k + len(closer)
-	m := shortcodeNameRe.FindSubmatch(src[i+3 : i+3+k])
+	end = i + 3 + k + len(closer)
+	inner := src[i+3 : i+3+k]
+	m := shortcodeNameRe.FindSubmatch(inner)
 	if m == nil {
-		return end
+		return end, nil // A closing tag or a comment
+	}
+	if c := shortcodeCaptionRe.FindSubmatch(inner); c != nil {
+		if c[1] != nil {
+			caption = escapedCharRe.ReplaceAll(c[1], []byte("$1"))
+		} else {
+			caption = c[2]
+		}
 	}
 	name := string(m[1])
 	if name == "highlight" || bytes.HasSuffix(m[1], []byte(".inline")) {
@@ -153,7 +196,60 @@ func shortcodeEnd(src []byte, i int) int {
 			end += loc[1]
 		}
 	}
-	return end
+	return end, caption
+}
+
+// mathEnd finds the end of the math that opens with the dollar sign at
+// src[i], or returns -1 if the dollar sign does not open math.
+//
+// Display math is between pairs of dollar signs, and may run over several
+// lines but not past a blank one. Inline math is between single dollar
+// signs on one line, by Pandoc's rules, which keep prices from being taken
+// for math: the opening sign has no space after it, and the closing sign
+// has no space before it and no digit after it.
+func mathEnd(src []byte, i int) int {
+	if bytes.HasPrefix(src[i:], []byte("$$")) {
+		rest := src[i+2:]
+		k := bytes.Index(rest, []byte("$$"))
+		if blank := bytes.Index(rest, []byte("\n\n")); k <= 0 || (blank >= 0 && blank < k) {
+			return -1
+		}
+		return i + 2 + k + 2
+	}
+	if i+1 >= len(src) || isSpace(src[i+1]) {
+		return -1
+	}
+	for j := i + 1; j < len(src) && src[j] != '\n'; j++ {
+		switch src[j] {
+		case '\\':
+			j++ // An escaped character, even a dollar sign
+		case '$':
+			if !isSpace(src[j-1]) && (j+1 >= len(src) || !isDigit(src[j+1])) {
+				return j + 1
+			}
+		}
+	}
+	return -1
+}
+
+func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' }
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+var mathEnvironmentRe = regexp.MustCompile(`^\\begin\{((?:equation|align|alignat|aligned|flalign|gather|gathered|multline|eqnarray|displaymath|math)\*?)\}`)
+
+// mathEnvironmentEnd finds the end of the LaTeX math environment that
+// opens at src[i], or returns -1 if none does.
+func mathEnvironmentEnd(src []byte, i int) int {
+	m := mathEnvironmentRe.FindSubmatch(src[i:])
+	if m == nil {
+		return -1
+	}
+	closer := append(append([]byte(`\end{`), m[1]...), '}')
+	k := bytes.Index(src[i:], closer)
+	if k < 0 {
+		return -1
+	}
+	return i + k + len(closer)
 }
 
 // A fenceState tracks whether a line is inside a fenced code block. The

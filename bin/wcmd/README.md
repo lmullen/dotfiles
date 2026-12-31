@@ -1,6 +1,6 @@
 # wcmd
 
-Counts the words in Markdown files of the kind that Obsidian, Hugo and Pandoc use. It is modeled on `wc`, but it counts only words, and only the words of the prose: not the YAML metadata, code, captions, shortcodes or comments. Words in footnotes are counted apart from words in the body.
+Counts the words in Markdown files of the kind that Obsidian, Hugo and Pandoc use. It is modeled on `wc`, but it counts only words, and only the words of the prose: not the YAML metadata, code, tables, citations, math, shortcodes or comments. It counts three kinds of text apart: the body, the footnotes, and ancillary text, which is headings, block quotes and captions.
 
 ```
 wcmd [OPTION]... [FILE]...
@@ -8,99 +8,127 @@ wcmd [OPTION]... [FILE]...
 
 With no file, or when the file is `-`, it reads standard input.
 
+| Option | |
+|---|---|
+| `-t`, `--text` | Print columns of text, as `wc` does, and not JSON |
+| `--total` | Print a last line with the totals for all the files |
+| `--total-only` | Print only the totals |
+| `-h`, `--help` | Show the help |
+| `--version` | Show the version |
+
 ## Install
 
 ```
 go install github.com/lmullen/dotfiles/bin/wcmd@latest
 ```
 
-The Brewfiles install it this way. From a checkout, run `go install .` in this directory.
+The Brewfiles install it this way. From a checkout, run `go install .` in this directory. It needs Go 1.26.
 
 ## Output
 
-By default each file is one line of JSON, for `jq`:
+By default each file is one line of JSON:
 
 ```json
-{"file":"post.md","body":1200,"footnotes":150,"words":1350,"meta":{"date":"2024-05-01","published":true,"title":"A post"}}
+{"file":"post.md","title":"A post","date":"2024-05-01","published":true,"body":1200,"footnotes":150,"ancillary":{"headings":12,"blockquotes":80,"captions":20},"words":1462}
 ```
 
-`words` is `body` plus `footnotes`. `meta` is the file's YAML metadata, whole, so that anything in it can be used further down the pipeline. Dates are given as they are written in the file.
+- `title`, `date` and `published` are from the file's YAML metadata, and `null` where it has none. The date is given as it is written in the file. The keys are found in any capitalization.
+- `body`, `footnotes` and the three counts in `ancillary` are words of each kind. Every word is counted in exactly one of them.
+- `words` is all of them added up.
 
-With `-t` or `--text` the output is columns of text, as from `wc`: the words in the body, in the footnotes, and in both, then the file name.
-
-```
-1200  150 1350 post.md
- 800    0  800 other.md
-2000  150 2150 total
-```
-
-`--total=WHEN` says when to print totals, as in GNU `wc`: `auto` (the default), `always`, `only` or `never`. In text mode `auto` prints them for more than one file. In JSON `auto` never prints them, since a total would get in the way of whatever reads the pipe; when asked for, it is a last line of its own:
+With `--total` a last line gives the totals, and with `--total-only` it is the only line:
 
 ```json
-{"total":true,"files":2,"body":2000,"footnotes":150,"words":2150}
+{"total":true,"files":2,"body":2000,"footnotes":150,"ancillary":{"headings":20,"blockquotes":80,"captions":20},"words":2270}
 ```
 
-## Filters
-
-A file can be counted or passed over according to its metadata. Each of these options may be given more than once, and a file must pass all of them.
-
-| Option | Keeps a file when |
-|---|---|
-| `--has=KEY` | `KEY` has a value that is not empty |
-| `--missing=KEY` | `KEY` is undefined, null, an empty string or an empty list |
-| `-w`, `--where=EXPR` | `EXPR` is true, where `EXPR` is `KEY=VALUE`, or one of `!=` `<` `<=` `>` `>=` in place of `=` |
-
-How a value is compared depends on what the metadata holds:
-
-- **Booleans.** `published=true`, `draft=false`. `yes` and `no` work too.
-- **Dates.** The value may be a year, a month, a day, or a date and time, and stands for that whole span: `date=2024` is any day in 2024, `date>=2024-06` is June 1, 2024 or later, and `date<2024` is anything before 2024. A date in the metadata keeps the day it was written with, whatever its time zone.
-- **Numbers** are compared as numbers, and other **strings** exactly, and in alphabetical order for `<` and `>`.
-- **Lists** match if any item in them does: `tags=history`.
-- A key that is **undefined or null** satisfies only `!=`. So `published!=true` finds the files where `published` is false and the files that never say.
-
-A key is matched exactly, capitals included. A key with dots in it is a path into nested metadata, such as `params.featured`. A file with no metadata has no keys.
+With `-t` the output is columns of text, as from `wc`: the words in the body, in the footnotes, in ancillary text and in all of them, then the file name.
 
 ```
-wcmd content/posts/*.md | jq -s 'map(.words) | add'
-wcmd --where published=true --where 'date>=2024' -t *.md
-wcmd --missing title notes/*.md | jq -r .file
-wcmd *.md | jq -r '[.meta.date, .words, .file] | @tsv' | sort
+1200  150  112 1462 post.md
+ 800    0    8  808 other.md
+2000  150  120 2270 total
 ```
+
+## Filtering and adding up with jq
+
+`wcmd` counts, and leaves the rest to `jq`.
+
+```
+# The words in the body and footnotes of all the files
+wcmd *.md | jq -s 'map(.body + .footnotes) | add'
+
+# Published posts from 2024 on
+wcmd *.md | jq -c 'select(.published == true and .date >= "2024")'
+
+# Posts of 2024 that are not published, whether false or not said
+wcmd *.md | jq -c 'select(.published != true and (.date // "" | startswith("2024")))'
+
+# Files with no title: absent, null or empty
+wcmd *.md | jq -r 'select(.title == null or .title == "") | .file'
+
+# Totals for the published posts only
+wcmd *.md | jq -s 'map(select(.published == true)) | {files: length, body: map(.body) | add}'
+
+# A table by date
+wcmd *.md | jq -r '[.date, .body, .file] | @tsv' | sort
+```
+
+Dates written in the ISO form (`2024-05-01`, `2024-05-01T10:30:00-04:00`) sort and compare correctly as strings.
 
 ## What is counted
 
 The file is parsed as Markdown, by [goldmark](https://github.com/yuin/goldmark), the parser Hugo uses, and the words of its text are counted.
 
-Counted in `body`:
+`body`:
 
-- Paragraphs, headings, block quotes, list items and table cells.
+- Paragraphs and list items.
 - The text of a link, but not its address. A bare URL or an email address is one word.
 - Inline code, which is part of its sentence.
 - An Obsidian wikilink, as the text a reader sees: the alias of `[[Note|alias]]`, the name of `[[Note]]`.
 - Text inside raw HTML, such as a `<p>` or a `<div>`.
 - The text between an opening and a closing Hugo shortcode.
 
-Counted in `footnotes`:
+`footnotes`:
 
 - Footnotes that the text refers to (`[^1]`), however many paragraphs they have.
 - Pandoc and Obsidian inline footnotes (`^[like this]`).
+
+`ancillary.headings`:
+
+- Markdown headings and HTML `<h1>` to `<h6>`.
+
+`ancillary.blockquotes`:
+
+- Markdown block quotes and HTML `<blockquote>`. An Obsidian callout is a block quote.
+
+`ancillary.captions`:
+
+- The `caption` given to a Hugo shortcode, such as `figure`.
+- The text of a Markdown image that is a paragraph by itself, which Pandoc makes the caption of a figure.
+- HTML `<figcaption>` and `<caption>`.
+- Pandoc table captions (`Table: ...`, or `: ...` next to a table).
+
+Where text could be of two kinds, it is counted as the later in this order: headings, block quotes, captions, footnotes. So a heading inside a block quote is part of the block quote, and anything inside a footnote is part of the footnote.
 
 Not counted:
 
 - YAML metadata: a block at the very start of the file between `---` lines.
 - Code blocks, fenced or indented, and HTML `<pre>`.
-- Images and their alternative text, including Obsidian embeds (`![[file]]`) and HTML `<img>`.
-- Captions: the `caption` of a Hugo `figure` shortcode, HTML `<figcaption>` and `<caption>`, and Pandoc table captions (`Table: ...`).
-- Hugo shortcodes themselves (`{{< ... >}}` and `{{% ... %}}`) with their parameters, and everything inside `highlight` and inline shortcodes.
+- Tables, Markdown or HTML.
+- Pandoc citations: `[@smith2020, 22]` with everything in its brackets, and `@smith2020` in the text with any locator in brackets after it.
+- Math: `$...$`, `$$...$$`, and LaTeX math environments such as `\begin{equation}`.
+- Images that are not figures, and their alternative text, including Obsidian embeds (`![[file]]`) and HTML `<img>`.
+- Hugo shortcodes themselves (`{{< ... >}}` and `{{% ... %}}`) with their parameters, and everything inside `highlight`, which is code, and inline shortcodes, which are templates.
 - Comments: HTML (`<!-- ... -->`, so also `<!--more-->`) and Obsidian (`%% ... %%`).
 - HTML tags and attributes, and the contents of `<script>`, `<style>` and embedded media.
 - Markers that are not text: the `[!note]` of an Obsidian callout, block identifiers (`^a1b2c3`), Pandoc attributes (`{#id .class}`), the fences of Pandoc divs (`:::`), and a line that is only a LaTeX command (`\newpage`).
 - A footnote that is defined but never referred to, which neither Hugo nor Pandoc would print.
 
-Some things are counted as they are written, with no attempt to work out what they would become:
+Some limits:
 
-- A Pandoc citation counts for its key and any locator, so `[@smith2020, 22]` is two words.
-- Math is not recognized, and is counted like any other text.
+- Anything that looks like a citation is taken for one, so a handle such as `@someone` is not counted.
+- A dollar sign opens math only by Pandoc's rules, which keep prices from being taken for math: `$5 and $10` is counted.
 - TOML and JSON metadata, which Hugo also allows, is not recognized.
 
 ## What a word is
@@ -114,7 +142,7 @@ Text is divided at the word boundaries of the Unicode Text Segmentation standard
 - Markup inside a word does not divide it: `*un*believable` is one.
 - Chinese and Japanese, which are written without spaces between words, are counted roughly by the character, as most word counters do.
 
-There is one departure from the standard, which breaks at every hyphen. A hyphenated compound such as `mother-in-law` or `well-known` counts as one word, as it does in a word processor and for a publisher's word limit.
+There is one departure from the standard, which breaks at every hyphen. A hyphenated compound such as `mother-in-law` or `well-known` counts as one word, as it does in a word processor and for a publisher's word limit. This costs nothing in speed.
 
 ## Exit status
 

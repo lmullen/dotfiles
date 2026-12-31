@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -114,4 +115,23 @@ func yamlValue(n *yaml.Node, depth int) any {
 		return n.Value
 	}
 	return nil
+}
+
+// field finds a key in a document's metadata: as named, or failing that in
+// any other capitalization, as Hugo reads keys. It is nil for a key that is
+// absent, as for one that is null.
+func field(meta map[string]any, name string) any {
+	if v, ok := meta[name]; ok {
+		return v
+	}
+	match := ""
+	for key := range meta {
+		if strings.EqualFold(key, name) && (match == "" || key < match) {
+			match = key // The first in order, if there is more than one
+		}
+	}
+	if match == "" {
+		return nil
+	}
+	return meta[match]
 }

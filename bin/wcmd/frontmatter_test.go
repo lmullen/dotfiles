@@ -105,3 +105,25 @@ func TestParseFrontMatterAlias(t *testing.T) {
 		t.Errorf("got %#v, want %#v", got, want)
 	}
 }
+
+func TestField(t *testing.T) {
+	meta := map[string]any{"title": "A", "Date": "2024-05-01", "PUBLISHED": true, "Published": false, "subtitle": nil}
+	tests := []struct {
+		name string
+		want any
+	}{
+		{"title", "A"},
+		{"date", "2024-05-01"}, // In any capitalization
+		{"published", true},    // The first in order, of two
+		{"subtitle", nil},
+		{"author", nil},
+	}
+	for _, tt := range tests {
+		if got := field(meta, tt.name); got != tt.want {
+			t.Errorf("field(%q) = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+	if got := field(nil, "title"); got != nil {
+		t.Errorf("field of no metadata = %v, want nil", got)
+	}
+}
