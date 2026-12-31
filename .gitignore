@@ -10,3 +10,6 @@ neovim/lazy-lock.json
 
 # Claude Code worktrees
 .claude/worktrees/
+
+# Built binary of bin/wcmd
+bin/wcmd/wcmd
