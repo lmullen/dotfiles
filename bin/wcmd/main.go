@@ -29,26 +29,28 @@ footnotes, and for ancillary text: headings, block quotes and captions.
 
 With no FILE, or when FILE is -, read standard input.
 
-  -t, --text         print columns of text, as wc does, and not JSON: the
-                     words in the body, in footnotes, in ancillary text and
-                     in all of them, then the file name
-      --total        print a last line with the totals for all the files
-      --total-only   print only the totals
-  -h, --help         show this help
-      --version      show the version
+  -t, --text      print columns of text, as wc does, and not JSON: the words
+                  in the body, in footnotes, in ancillary text and in all of
+                  them, then the file name
+      --total     print only the totals for all the files, and not a line
+                  for each file
+  -h, --help      show this help
+      --version   show the version
 
-By default each file is one line of JSON, with the title, date and
-published fields of its YAML metadata, or null where it has none:
+By default each file is one line of JSON, with its path as it was given, and
+the title, date and published fields of its YAML metadata, or null where it
+has none:
 
-  {"file":"post.md","title":"A post","date":"2024-05-01","published":true,
+  {"file":"posts/a.md",
+   "metadata":{"title":"A post","date":"2024-05-01","published":true},
    "body":1200,"footnotes":150,
    "ancillary":{"headings":12,"blockquotes":80,"captions":20},"words":1462}
 
 Anything more is a job for jq:
 
   wcmd *.md | jq -s 'map(.body + .footnotes) | add'
-  wcmd *.md | jq -c 'select(.published == true and .date >= "2024")'
-  wcmd *.md | jq -r 'select(.title == null or .title == "") | .file'
+  wcmd *.md | jq -c 'select(.metadata.published == true)'
+  wcmd *.md | jq -r 'select(.metadata.title == null) | .file'
 `
 
 // ancillary holds the counts of text that is prose, but is not the running
@@ -61,12 +63,18 @@ type ancillary struct {
 
 func (a ancillary) total() int { return a.Headings + a.Blockquotes + a.Captions }
 
+// metadata holds the fields of a document's YAML metadata that are passed
+// on in the output. Each is nil if the document does not have it.
+type metadata struct {
+	Title     any `json:"title"`
+	Date      any `json:"date"`
+	Published any `json:"published"`
+}
+
 // A record is the count for one file, and one line of JSON output.
 type record struct {
-	File      string    `json:"file"`
-	Title     any       `json:"title"`
-	Date      any       `json:"date"`
-	Published any       `json:"published"`
+	File      string    `json:"file"` // The path, as given on the command line
+	Metadata  metadata  `json:"metadata"`
 	Body      int       `json:"body"`
 	Footnotes int       `json:"footnotes"`
 	Ancillary ancillary `json:"ancillary"`
@@ -75,7 +83,6 @@ type record struct {
 
 // A summary is the total over every file counted.
 type summary struct {
-	Total     bool      `json:"total"`
 	Files     int       `json:"files"`
 	Body      int       `json:"body"`
 	Footnotes int       `json:"footnotes"`
@@ -101,12 +108,11 @@ func main() {
 // returns the exit status, which is 1 if any file could not be read or had
 // metadata that could not be parsed, and 2 if the command line was wrong.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	var textMode, showTotal, onlyTotal, help, showVersion bool
+	var textMode, onlyTotal, help, showVersion bool
 	flags := pflag.NewFlagSet("wcmd", pflag.ContinueOnError)
 	flags.SetOutput(io.Discard) // Errors and help are printed below
 	flags.BoolVarP(&textMode, "text", "t", false, "")
-	flags.BoolVar(&showTotal, "total", false, "")
-	flags.BoolVar(&onlyTotal, "total-only", false, "")
+	flags.BoolVar(&onlyTotal, "total", false, "")
 	flags.BoolVarP(&help, "help", "h", false, "")
 	flags.BoolVar(&showVersion, "version", false, "")
 
@@ -122,8 +128,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "wcmd", version())
 		return 0
 	}
-	showTotal = showTotal || onlyTotal
-
 	// With no files, read standard input, and as wc does, print no name
 	// for it in text mode.
 	files := flags.Args()
@@ -139,7 +143,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	status := 0
 	var records []record // Kept only in text mode, to line up the columns
-	total := summary{Total: true}
+	var total summary
 
 	for _, name := range files {
 		src, err := readFile(name, stdin)
@@ -166,8 +170,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	switch {
 	case textMode:
-		writeText(out, records, total, showTotal, onlyTotal, implicitStdin)
-	case showTotal:
+		writeText(out, records, total, onlyTotal, implicitStdin)
+	case onlyTotal:
 		enc.Encode(total)
 	}
 	return status
@@ -200,10 +204,12 @@ func count(name string, src []byte) (record, error) {
 	}
 	c := countMarkdown(text)
 	return record{
-		File:      name,
-		Title:     field(meta, "title"),
-		Date:      field(meta, "date"),
-		Published: field(meta, "published"),
+		File: name,
+		Metadata: metadata{
+			Title:     field(meta, "title"),
+			Date:      field(meta, "date"),
+			Published: field(meta, "published"),
+		},
 		Body:      c[body],
 		Footnotes: c[footnotes],
 		Ancillary: ancillary{
@@ -216,10 +222,19 @@ func count(name string, src []byte) (record, error) {
 }
 
 // writeText prints the counts as wc does: right-aligned columns, then the
-// file name, with the totals on a last line if they were asked for.
-func writeText(w io.Writer, records []record, total summary, showTotal, onlyTotal, noNames bool) {
-	// Every number is as wide as the widest, which is in the totals.
-	width := len(strconv.Itoa(total.Words))
+// file name. If only the totals were asked for, they are the one line, and
+// have no name.
+func writeText(w io.Writer, records []record, total summary, onlyTotal, noNames bool) {
+	// Every number is as wide as the widest, which is the count of all the
+	// words in some line.
+	widest := 0
+	if onlyTotal {
+		widest = total.Words
+	}
+	for _, r := range records {
+		widest = max(widest, r.Words)
+	}
+	width := len(strconv.Itoa(widest))
 	line := func(body, footnotes, ancillary, words int, name string) {
 		fmt.Fprintf(w, "%*d %*d %*d %*d", width, body, width, footnotes, width, ancillary, width, words)
 		if name != "" {
@@ -234,12 +249,8 @@ func writeText(w io.Writer, records []record, total summary, showTotal, onlyTota
 		}
 		line(r.Body, r.Footnotes, r.Ancillary.total(), r.Words, name)
 	}
-	if showTotal {
-		label := "total"
-		if onlyTotal {
-			label = ""
-		}
-		line(total.Body, total.Footnotes, total.Ancillary.total(), total.Words, label)
+	if onlyTotal {
+		line(total.Body, total.Footnotes, total.Ancillary.total(), total.Words, "")
 	}
 }
 

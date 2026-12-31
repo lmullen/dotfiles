@@ -11,8 +11,7 @@ With no file, or when the file is `-`, it reads standard input.
 | Option | |
 |---|---|
 | `-t`, `--text` | Print columns of text, as `wc` does, and not JSON |
-| `--total` | Print a last line with the totals for all the files |
-| `--total-only` | Print only the totals |
+| `--total` | Print only the totals for all the files, and not a line for each file |
 | `-h`, `--help` | Show the help |
 | `--version` | Show the version |
 
@@ -29,49 +28,58 @@ The Brewfiles install it this way. From a checkout, run `go install .` in this d
 By default each file is one line of JSON:
 
 ```json
-{"file":"post.md","title":"A post","date":"2024-05-01","published":true,"body":1200,"footnotes":150,"ancillary":{"headings":12,"blockquotes":80,"captions":20},"words":1462}
+{"file":"content/posts/a.md","metadata":{"title":"A post","date":"2024-05-01","published":true},"body":1200,"footnotes":150,"ancillary":{"headings":12,"blockquotes":80,"captions":20},"words":1462}
 ```
 
-- `title`, `date` and `published` are from the file's YAML metadata, and `null` where it has none. The date is given as it is written in the file. The keys are found in any capitalization.
+- `file` is the path to the file as it was given on the command line, directories and all, so a relative path stays relative. For standard input it is `-`.
+- `metadata` has the `title`, `date` and `published` fields of the file's YAML metadata, each `null` where the file has none. The date is given as it is written in the file. The keys are found in any capitalization.
 - `body`, `footnotes` and the three counts in `ancillary` are words of each kind. Every word is counted in exactly one of them.
 - `words` is all of them added up.
 
-With `--total` a last line gives the totals, and with `--total-only` it is the only line:
+With `--total` there is one line, for all the files together, and none for each file:
 
 ```json
-{"total":true,"files":2,"body":2000,"footnotes":150,"ancillary":{"headings":20,"blockquotes":80,"captions":20},"words":2270}
+{"files":2,"body":2000,"footnotes":150,"ancillary":{"headings":20,"blockquotes":80,"captions":20},"words":2270}
 ```
 
-With `-t` the output is columns of text, as from `wc`: the words in the body, in the footnotes, in ancillary text and in all of them, then the file name.
+With `-t` the output is columns of text, as from `wc`: the words in the body, in the footnotes, in ancillary text and in all of them, then the path.
 
 ```
-1200  150  112 1462 post.md
- 800    0    8  808 other.md
-2000  150  120 2270 total
+1200  150  112 1462 content/posts/a.md
+ 800    0    8  808 content/posts/b.md
+```
+
+With `-t --total` it is the four totals alone:
+
+```
+2000 150 120 2270
 ```
 
 ## Filtering and adding up with jq
 
-`wcmd` counts, and leaves the rest to `jq`.
+`wcmd` counts, and leaves the rest to `jq`. That includes totals for only some of the files, since `--total` covers every file named.
 
 ```
 # The words in the body and footnotes of all the files
 wcmd *.md | jq -s 'map(.body + .footnotes) | add'
 
 # Published posts from 2024 on
-wcmd *.md | jq -c 'select(.published == true and .date >= "2024")'
+wcmd *.md | jq -c 'select(.metadata.published == true and .metadata.date >= "2024")'
 
 # Posts of 2024 that are not published, whether false or not said
-wcmd *.md | jq -c 'select(.published != true and (.date // "" | startswith("2024")))'
+wcmd *.md | jq -c 'select(.metadata.published != true and (.metadata.date // "" | startswith("2024")))'
 
 # Files with no title: absent, null or empty
-wcmd *.md | jq -r 'select(.title == null or .title == "") | .file'
+wcmd *.md | jq -r 'select(.metadata.title == null or .metadata.title == "") | .file'
 
 # Totals for the published posts only
-wcmd *.md | jq -s 'map(select(.published == true)) | {files: length, body: map(.body) | add}'
+wcmd *.md | jq -s 'map(select(.metadata.published == true)) | {files: length, body: map(.body) | add}'
+
+# Columns of text, as from -t, for the published posts only
+wcmd *.md | jq -r 'select(.metadata.published == true) | [.body, .footnotes, .words, .file] | @tsv'
 
 # A table by date
-wcmd *.md | jq -r '[.date, .body, .file] | @tsv' | sort
+wcmd *.md | jq -r '[.metadata.date, .body, .file] | @tsv' | sort
 ```
 
 Dates written in the ISO form (`2024-05-01`, `2024-05-01T10:30:00-04:00`) sort and compare correctly as strings.
