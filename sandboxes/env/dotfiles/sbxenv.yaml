@@ -5,3 +5,8 @@ workspace: /Users/lmullen/github/lmullen/dotfiles
 kits: 
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/claude-config
   - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/lmullen-agent
+  # Toolchains through mise. mise-shims installs Node and Go globally at
+  # create (its globalTools default) and makes them visible to Claude's Bash
+  # tool. Go is for the command line utilities in bin/.
+  - docker.io/sbx/mise:latest
+  - /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/mise-shims

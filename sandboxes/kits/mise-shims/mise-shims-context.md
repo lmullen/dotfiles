@@ -12,10 +12,12 @@ what is installed and which config asked for it.
   project needs, add it to the project's mise config (`mise use
   <tool>@<version>`) so the change is committed with the project. Do not
   install a toolchain with apt or a curl script.
-- Node is installed globally (`mise use -g`, in `~/.config/mise/config.toml`;
-  Node 24 unless the sandbox chose otherwise), so `node`, `npm` and `npx`
-  work in every directory. A project's own pin overrides it there.
-- `go install` puts binaries in `~/go/bin`, which is not on PATH.
+- Node and Go are installed globally (`mise use -g`, in
+  `~/.config/mise/config.toml`; Node 24 and Go 1.26 unless the sandbox chose
+  otherwise), so `node`, `npm`, `npx` and `go` work in every directory. A
+  project's own pin overrides them there.
+- `go install` puts binaries in mise's directory for that Go version, not
+  `~/go/bin`. Run `mise reshim` afterward to put them on PATH.
 - Network policy allows mise's GitHub, nodejs.org and dl.google.com
   downloads, plus proxy.golang.org, sum.golang.org and registry.npmjs.org. If
   `mise install` is blocked, the proxy error names the host; tell the user
