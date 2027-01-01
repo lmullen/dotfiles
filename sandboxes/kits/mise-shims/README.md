@@ -45,10 +45,10 @@ What this kit adds:
   which the Bash tool sources before every command (variables other than PATH
   survive the snapshot), and in `/etc/profile.d/mise-shims.sh`.
 - **Global tools.** `mise use -g` with the `globalTools` arg, default
-  `node@24`, so every sandbox with this kit has Node (and `npm`/`npx`) in
-  every directory. Docker publishes no Node kit; mise is its toolchain kit.
-  A project's own pin overrides the global one in that project. Set the arg
-  to change the list, or to `""` for none.
+  `node@24 go@1.26`, so every sandbox with this kit has Node (and `npm`/`npx`)
+  and Go in every directory. Docker publishes no Node kit; mise is its
+  toolchain kit. A project's own pin overrides the global one in that project.
+  Set the arg to change the list, or to `""` for none.
 - **Install at create.** `mise install` in the workspace, as the agent user, so
   the project's tools and their shims exist before the agent starts. It is
   best-effort; on failure the agent can rerun it.
@@ -70,7 +70,7 @@ To install a different set of global tools:
 ```yaml
   - source: /Users/lmullen/github/lmullen/dotfiles/sandboxes/kits/mise-shims
     args:
-      globalTools: "node@24 go@1.26"
+      globalTools: "node@24 go@1.26 python@3.14"
 ```
 
 Then pin tools in the project, not here: `mise use <tool>@<version>` in the
@@ -93,6 +93,7 @@ change. Needs Docker Sandboxes v0.51.0 or later.
 ```bash
 mise ls              # tools, versions and the config that asked for each
 node --version       # v24.x outside a project that pins another Node
+go version           # go1.26.x outside a project that pins another Go
 which hugo           # ~/.local/share/mise/shims/hugo
 ```
 
