@@ -43,6 +43,11 @@ func TestCountMarkdown(t *testing.T) {
 		// sentence.
 		{"fenced code", "Before.\n\n```go\nfmt.Println(\"no\")\n```\n\nAfter.", counts{body: 2}},
 		{"tilde fence", "Before.\n\n~~~\nnot counted\n~~~\n\nAfter.", counts{body: 2}},
+		{"fence on a list marker line", "- ```go\n  a\n\n  b\n  ```\n\nOne $x+y$ two.\n\n> [!note] Quoted words\n", counts{body: 2, blockquotes: 2}},
+		{"fence in an ordered list", "1. ~~~\n   a\n   ~~~\n\nOne $x+y$ two ^abc123\n", counts{body: 2}},
+		{"fence in nested markers", "> - 1) ```\n>      a\n>\n>      b\n>      ```\n\nOne $x+y$ two.\n", counts{body: 2}},
+		{"comment marker in a list fence", "- ```matlab\n  %% Section\n\n  x = 1\n  ```\n\nOne two.\n\nThree %%not this%% four.\n", counts{body: 4}},
+		{"list marker inside a fence", "```\n- ```\n%% a\n```\n\nOne $x+y$ two.\n", counts{body: 2}},
 		{"indented code", "Before.\n\n    not counted here\n\nAfter.", counts{body: 2}},
 		{"inline code", "Run `go test` now.", counts{body: 4}},
 		{"table", "Before.\n\n| Name | Count |\n|------|------:|\n| one two | 3 |\n\nAfter.", counts{body: 2}},
@@ -69,6 +74,10 @@ func TestCountMarkdown(t *testing.T) {
 		// comments are not, nor are tables, code and scripts.
 		{"html comment", "Before.\n\n<!--more-->\n\nAfter. <!-- not this -->", counts{body: 2}},
 		{"html comment over lines", "Before.\n\n<!--\nNot this.\n\nNor this.\n-->\n\nAfter.", counts{body: 2}},
+		{"inline html comment over lines", "Before <!-- not\nthis, nor\nthis --> after.", counts{body: 2}},
+		{"inline html tag over lines", "One <span\n title=\"not this\">two</span> three.", counts{body: 3}},
+		{"html noscript", "Before.\n\n<noscript>\n<img src=\"a.jpg\" alt=\"Not this\">\n</noscript>\n\nAfter.", counts{body: 2}},
+		{"html noscript inline", "Before <noscript><img src=\"a.jpg\" alt=\"Not this\"></noscript> after.", counts{body: 2}},
 		{"inline html", "The 19<sup>th</sup> century, <em>emphatically</em>.", counts{body: 4}},
 		{"line break tag", "One<br>two<br/>three.", counts{body: 3}},
 		{"html paragraph", "Before.\n\n<p>These words count.</p>\n\nAfter.", counts{body: 5}},

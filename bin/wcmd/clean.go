@@ -264,6 +264,11 @@ type fenceState struct {
 func (f *fenceState) update(line []byte) bool {
 	// A fence may be indented, and may be inside a block quote.
 	rest := bytes.TrimLeft(line, " \t>")
+	if f.n == 0 {
+		// A fence may also open on the line of a list marker. It cannot
+		// close on one: there, the marker is part of the code.
+		rest = rest[len(containerRe.Find(rest)):]
+	}
 	var c byte
 	var n int
 	if len(rest) > 0 && (rest[0] == '`' || rest[0] == '~') {
@@ -285,6 +290,9 @@ func (f *fenceState) update(line []byte) bool {
 	}
 	return true
 }
+
+// The markers of the lists and block quotes that open at the start of a line.
+var containerRe = regexp.MustCompile(`^(?:(?:[-+*]|[0-9]{1,9}[.)])[ \t]+[ \t>]*)+`)
 
 var (
 	// The marker that makes a block quote an Obsidian callout: > [!note]

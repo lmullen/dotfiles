@@ -129,7 +129,7 @@ Not counted:
 - Images that are not figures, and their alternative text, including Obsidian embeds (`![[file]]`) and HTML `<img>`.
 - Hugo shortcodes themselves (`{{< ... >}}` and `{{% ... %}}`) with their parameters, and everything inside `highlight`, which is code, and inline shortcodes, which are templates.
 - Comments: HTML (`<!-- ... -->`, so also `<!--more-->`) and Obsidian (`%% ... %%`).
-- HTML tags and attributes, and the contents of `<script>`, `<style>` and embedded media.
+- HTML tags and attributes, and the contents of `<script>`, `<style>`, `<noscript>` and embedded media.
 - Markers that are not text: the `[!note]` of an Obsidian callout, block identifiers (`^a1b2c3`), Pandoc attributes (`{#id .class}`), the fences of Pandoc divs (`:::`), and a line that is only a LaTeX command (`\newpage`).
 - A footnote that is defined but never referred to, which neither Hugo nor Pandoc would print.
 

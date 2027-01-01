@@ -54,6 +54,9 @@ var elementKinds = map[string]elementKind{
 	"svg": droppedElement, "math": droppedElement, "canvas": droppedElement,
 	"audio": droppedElement, "video": droppedElement,
 	"object": droppedElement, "iframe": droppedElement,
+	// The tokenizer reads the contents of these as plain text, tags and all.
+	"noscript": droppedElement, "noembed": droppedElement,
+	"noframes": droppedElement, "xmp": droppedElement,
 }
 
 // Elements that can sit inside a word without dividing it, as in

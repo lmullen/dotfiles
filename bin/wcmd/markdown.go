@@ -209,11 +209,9 @@ func (c *counter) inline(n ast.Node, col *collector, b bucket) {
 			}
 		case *ast.RawHTML:
 			// A tag or a comment. It has no text of its own, but may open
-			// or close an element that changes how text is counted.
-			for i := 0; i < v.Segments.Len(); i++ {
-				segment := v.Segments.At(i)
-				c.feedHTML(segment.Value(c.src), col, b)
-			}
+			// or close an element that changes how text is counted. It has
+			// a segment for each line, which only make sense together.
+			c.feedHTML(v.Segments.Value(c.src), col, b)
 		case *ast.Image:
 			// An image that is a paragraph by itself is a figure, and its
 			// text is the caption, as Pandoc has it. The text of any other
