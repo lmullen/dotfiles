@@ -6,7 +6,7 @@ Counts the words in Markdown files of the kind that Obsidian, Hugo and Pandoc us
 wcmd [OPTION]... [FILE]...
 ```
 
-With no file, or when the file is `-`, it reads standard input.
+With no file, or when the file is `-`, it reads standard input. It counts several files at a time, one for each CPU, but the output is always in the order the files were given.
 
 | Option | |
 |---|---|

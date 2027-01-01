@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -224,6 +225,41 @@ func TestInvalidMetadata(t *testing.T) {
 	want := `{"file":"testdata/bad-yaml.md","metadata":{"title":null,"date":null,"published":null},"body":3,"footnotes":0,"ancillary":{"headings":0,"blockquotes":0,"captions":0},"words":3}` + "\n"
 	if stdout != want {
 		t.Errorf("stdout %q, want %q", stdout, want)
+	}
+}
+
+// Files are counted several at a time, but the output and the errors are in
+// the order the files were given.
+func TestManyFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var args []string
+	var want, wantErr strings.Builder
+	for i := range 300 {
+		name := fmt.Sprintf("%d.md", i)
+		switch {
+		case i%50 == 20:
+			fmt.Fprintf(&wantErr, "wcmd: %s: no such file or directory\n", name)
+		case i == 130 || i == 131:
+			// Named twice, standard input is empty the second time.
+			name = "-"
+			fmt.Fprintf(&want, "%3d %3d   0 %3d -\n", 2*(131-i), 131-i, 3*(131-i))
+		default:
+			// The first files are the longest, so that they finish last.
+			n := 300 - i
+			src := strings.Repeat("word ", n) + "^[" + strings.Repeat("note ", n) + "]\n"
+			if err := os.WriteFile(name, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(&want, "%3d %3d   0 %3d %s\n", n, n, 2*n, name)
+		}
+		args = append(args, name)
+	}
+	stdout, stderr, status := wcmd(t, "Two words.^[Note.]\n", append(args, "-t")...)
+	if status != 1 || stderr != wantErr.String() {
+		t.Errorf("status %d, stderr:\n%s\nwant:\n%s", status, stderr, wantErr.String())
+	}
+	if stdout != want.String() {
+		t.Errorf("got:\n%s\nwant:\n%s", stdout, want.String())
 	}
 }
 

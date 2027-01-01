@@ -13,9 +13,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/spf13/pflag"
 )
@@ -145,18 +148,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var records []record // Kept only in text mode, to line up the columns
 	var total summary
 
-	for _, name := range files {
-		src, err := readFile(name, stdin)
-		if err != nil {
-			fmt.Fprintf(stderr, "wcmd: %s: %v\n", name, err)
+	for name, res := range countFiles(files, stdin) {
+		if res.err != nil {
+			fmt.Fprintf(stderr, "wcmd: %s: %v\n", name, res.err)
 			status = 1
+		}
+		if !res.counted {
 			continue
 		}
-		rec, err := count(name, src)
-		if err != nil {
-			fmt.Fprintf(stderr, "wcmd: %s: %v\n", name, err)
-			status = 1
-		}
+		rec := res.rec
 		total.add(rec)
 		switch {
 		case onlyTotal:
@@ -175,6 +175,63 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		enc.Encode(total)
 	}
 	return status
+}
+
+// A result is what came of one file. A file with an error may still have
+// been counted, if only its metadata was at fault.
+type result struct {
+	rec     record
+	counted bool
+	err     error
+}
+
+// countFiles counts the words in every file, several at a time, and yields
+// the name of each and its result in the order the files were given, each as
+// soon as it and those before it are ready.
+func countFiles(files []string, stdin io.Reader) iter.Seq2[string, result] {
+	return func(yield func(string, result) bool) {
+		results := make([]chan result, len(files))
+		for i := range results {
+			results[i] = make(chan result, 1) // So that no worker waits to send
+		}
+		var next atomic.Int64
+		for range min(runtime.GOMAXPROCS(0), len(files)) {
+			go func() {
+				for {
+					i := int(next.Add(1)) - 1
+					if i >= len(files) {
+						return
+					}
+					if files[i] != "-" {
+						results[i] <- countFile(files[i], nil)
+					}
+				}
+			}()
+		}
+		for i, name := range files {
+			var res result
+			if name == "-" {
+				// Read here and not by a worker, so that if standard input
+				// is named twice, it is the first that gets it.
+				res = countFile(name, stdin)
+			} else {
+				res = <-results[i]
+			}
+			if !yield(name, res) {
+				return
+			}
+		}
+	}
+}
+
+// countFile reads one file and counts the words in it.
+func countFile(name string, stdin io.Reader) result {
+	src, err := readFile(name, stdin)
+	if err != nil {
+		return result{err: err}
+	}
+	rec, err := count(name, src)
+	return result{rec: rec, counted: true, err: err}
 }
 
 // readFile reads a file, or standard input if the name is a hyphen.
