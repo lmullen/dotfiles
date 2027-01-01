@@ -17,7 +17,7 @@ A launchd plist at `launchd/com.lmullen.backup-notes.plist` runs the script dail
 Symlink the plist and load it:
 
 ```
-make launchd
+just launchd
 launchctl load ~/Library/LaunchAgents/com.lmullen.backup-notes.plist
 ```
 

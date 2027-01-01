@@ -257,7 +257,7 @@ compose variables and runs fine from launchd's bare environment.
 most recent months. Older ones are deleted on each run.
 
 **Schedule**: `launchd/com.lmullen.backup-pkm.plist` runs the script daily at
-02:30; `make launchd` installs it next to the notes backup. Load it once with:
+02:30; `just launchd` installs it next to the notes backup. Load it once with:
 
 ```sh
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lmullen.backup-pkm.plist
