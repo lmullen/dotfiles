@@ -24,7 +24,8 @@ kits:
 ```
 
 Kits apply when a sandbox is created, so an existing sandbox must be recreated
-(`just sandboxes` from the dotfiles root) to pick it up.
+(`just sandbox-<name>`, or `just sandboxes` for all, from the dotfiles root) to
+pick it up.
 
 ## How it works
 

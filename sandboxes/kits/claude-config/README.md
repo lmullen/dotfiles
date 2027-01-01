@@ -29,8 +29,8 @@ kits:
 ```
 
 Kits apply when a sandbox is created, so an existing sandbox must be recreated
-(`sbx rm <name>`, then `just sandboxes` from the dotfiles root) to pick up a
-change. Needs Docker Sandboxes v0.51.0 or later, which resolves the built-in
+(`just sandbox-<name>`, or `just sandboxes` for all, from the dotfiles root) to
+pick up a change. Needs Docker Sandboxes v0.51.0 or later, which resolves the built-in
 `claude` agent to a v3 kit and will not compose it with v1 or v2 mixins.
 
 ## How it works
